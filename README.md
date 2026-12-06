@@ -1,5 +1,8 @@
 # mova. action 💪
 
+> 🧾 **Sistema da loja física** (estoque, caixa e etiquetas com código de barras): veja a pasta
+> [`sistema/`](sistema/README.md) — é só abrir `sistema/index.html` no Chrome.
+
 Site da **mova.** — loja feminina de roupas de academia (moda fitness): catálogo de produtos,
 carrinho de compras e finalização do pedido pelo **WhatsApp**.
 
@@ -95,6 +98,7 @@ Loja-Roberta-/
 ├── index.html        # página do site
 ├── config.js         # ⚙️ configurações da loja (WhatsApp, nome, etc.)
 ├── css/styles.css    # 🎨 estilos + paleta de cores (:root)
+├── sistema/          # 🧾 sistema da loja: estoque, caixa (PDV) e etiquetas
 ├── js/
 │   ├── products.js   # 🛍️ catálogo de produtos
 │   ├── cart.js       # 🛒 lógica do carrinho + checkout WhatsApp

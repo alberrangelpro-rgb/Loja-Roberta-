@@ -1,0 +1,97 @@
+# Sistema da loja mova. 💜
+
+Sistema para o dia a dia da loja física: **estoque**, **caixa (PDV)**, **etiquetas com código de barras**,
+clientes com **crediário (fiado)** e **vale-troca**, e **relatórios**.
+
+Funciona **no navegador, sem internet e sem instalar nada**. Feito em HTML, CSS e JavaScript puro.
+
+---
+
+## Como abrir
+
+1. Baixe a pasta do projeto no computador da loja (no GitHub: *Code → Download ZIP*, e descompacte).
+2. Abra a pasta `sistema` e dê dois cliques em **`index.html`** — use o **Google Chrome** ou o **Microsoft Edge**.
+3. Dica: arraste o endereço da barra do navegador para a área de trabalho para criar um atalho.
+
+> ⚠️ **Sempre abra do mesmo jeito, no mesmo navegador e no mesmo computador.** Os dados ficam guardados
+> dentro do navegador. Se abrir por outro navegador (ou pelo site publicado em vez do arquivo), ele aparece vazio.
+> Não use janela anônima.
+
+## Primeiro dia
+
+1. **Configurações** → confira nome, telefone e Instagram da loja (saem no comprovante e nas etiquetas).
+2. **Configurações → Importar peças do catálogo**: cadastra de uma vez as 44 peças do catálogo 2026
+   (nomes, cores e preços) com estoque zerado. Revise as que aparecem como "sem preço".
+3. **Produtos e estoque → Entrada de mercadoria**: busque a peça e digite quantas chegaram de cada cor/tamanho.
+   No final o sistema pergunta se quer imprimir as etiquetas.
+4. **Etiquetas**: escolha o tamanho da etiqueta e clique em **Imprimir 1 de teste** antes de imprimir tudo.
+5. **Caixa → Abrir caixa** com o dinheiro de troco da gaveta, e vá para **Vender** (tecla **F9**).
+
+## No dia a dia
+
+| Tela | Para quê |
+| --- | --- |
+| **Vender** | Bipe o código de barras (ou clique no tamanho da peça). **F2** finaliza, **F4** escolhe a cliente, **F8** liga o modo troca. Desconto em % ou R$, preço editável, pagamento dividido (Pix + cartão…), troco automático, parcelas no crédito. |
+| **Troca** | Aperte **F8**, bipe a peça que voltou (ela volta para o estoque), aperte **F8** de novo e bipe a peça nova. O sistema calcula a diferença. Se sobrar valor para a cliente, devolva em dinheiro/Pix ou gere **vale-troca**. |
+| **Caixa** | Abertura, **sangria** (retirada), **suprimento** (reforço de troco), resumo por forma de pagamento e **fechamento** com conferência do dinheiro (mostra se sobrou ou faltou). |
+| **Produtos e estoque** | Cadastro com grade **cor × tamanho**, custo, estoque mínimo, código do fornecedor. Entrada, saída (defeito, brinde…), **inventário** e histórico de tudo que entrou e saiu. |
+| **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha A4** (tipo Pimaco). Dá para pular etiquetas já usadas da folha. |
+| **Vendas** | Histórico, reimpressão do comprovante, cancelamento (devolve as peças ao estoque), exportar planilha. |
+| **Clientes** | Cadastro, compras, tamanho que costuma levar, **fiado** (receber e lembrar no WhatsApp), **vale-troca** e aniversariantes do mês. |
+| **Relatórios** | Faturamento, **lucro estimado** (com custo das peças e taxas da maquininha), formas de pagamento, vendas por categoria e por **tamanho**, peças mais vendidas e **peças paradas**. |
+
+## Backup (importante!)
+
+Os dados ficam **só neste computador**. Se ele quebrar ou o histórico do navegador for apagado, eles se perdem.
+
+- No **fechamento do caixa** o sistema já baixa um backup (arquivo `.json`).
+- Ou em **Configurações → Baixar backup**.
+- Guarde o arquivo no Google Drive, e-mail ou mande para você no WhatsApp.
+- Para trocar de computador: baixe o backup no antigo e use **Restaurar backup** no novo.
+
+O painel avisa quando o último backup tem mais de 7 dias.
+
+## Equipamentos
+
+- **Leitor de código de barras**: qualquer leitor USB/sem fio que funcione "como teclado". Não precisa configurar.
+- **Impressora de etiquetas**: térmica (Elgin L42 Pro, Argox, Zebra…) instalada no Windows com o tamanho do rolo,
+  ou impressora comum com folha A4 de etiquetas.
+- **Impressora de comprovante**: térmica de 80 mm ou 58 mm (escolha a largura em Configurações).
+- Na janela de impressão do Chrome use: **Margens: Nenhuma**, **Escala: 100%** e desmarque **Cabeçalhos e rodapés**.
+  Se a etiqueta sair deslocada, use o "Ajuste fino" na tela de Etiquetas.
+
+## Avisos
+
+- O comprovante impresso **não é cupom fiscal**. Se a loja precisar emitir NFC-e, use um emissor autorizado
+  (confirme com a contadora; como MEI, venda para consumidor pessoa física normalmente dispensa nota).
+- O sistema é para **um computador**. Para usar em vários aparelhos ao mesmo tempo com os dados sincronizados
+  seria preciso um servidor/banco de dados online.
+
+---
+
+## Para quem for mexer no código
+
+```
+sistema/
+├── index.html              # casca da aplicação (menu + área das telas)
+├── css/sistema.css         # visual (cores da marca no :root) + regras de impressão
+├── fonts/                  # Jost e Cormorant Garamond embutidas (funciona offline)
+├── js/
+│   ├── util.js             # formatação, modal, avisos, impressão, ícones
+│   ├── db.js               # banco local (IndexedDB) + backup/restauração
+│   ├── barcode.js          # gerador de código de barras Code 128 (SVG)
+│   ├── loja.js             # regras: estoque, vendas, caixa, fiado, vale-troca, comprovante
+│   ├── catalogo-inicial.js # peças do catálogo 2026 (gerado)
+│   ├── app.js              # navegação entre telas
+│   └── telas/              # uma tela por arquivo (painel, vender, caixa, estoque, ...)
+└── ferramentas/gerar-catalogo-inicial.cjs  # recria catalogo-inicial.js a partir de catalogo/dados.json
+```
+
+Sem dependências e sem build. Para atualizar as peças importáveis depois de mudar o catálogo:
+
+```bash
+node sistema/ferramentas/gerar-catalogo-inicial.cjs
+```
+
+Os códigos de barras internos têm 8 dígitos começando com `2` (faixa reservada para uso interno da loja)
+e são gerados em sequência, sem repetir.
