@@ -9,6 +9,10 @@ Funciona **no navegador, sem internet e sem instalar nada**. Feito em HTML, CSS 
 
 ## Como abrir
 
+**Jeito mais fácil:** baixe só o arquivo **`sistema/sistema-mova.html`** (tem tudo dentro) e abra no Chrome ou Edge.
+
+Ou, com a pasta inteira:
+
 1. Baixe a pasta do projeto no computador da loja (no GitHub: *Code → Download ZIP*, e descompacte).
 2. Abra a pasta `sistema` e dê dois cliques em **`index.html`** — use o **Google Chrome** ou o **Microsoft Edge**.
 3. Dica: arraste o endereço da barra do navegador para a área de trabalho para criar um atalho.
@@ -91,6 +95,12 @@ Sem dependências e sem build. Para atualizar as peças importáveis depois de m
 
 ```bash
 node sistema/ferramentas/gerar-catalogo-inicial.cjs
+```
+
+Depois de mudar qualquer arquivo do sistema, gere de novo o arquivo único:
+
+```bash
+node sistema/ferramentas/gerar-arquivo-unico.cjs
 ```
 
 Os códigos de barras internos têm 8 dígitos começando com `2` (faixa reservada para uso interno da loja)
