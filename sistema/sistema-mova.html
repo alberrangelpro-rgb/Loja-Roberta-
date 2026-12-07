@@ -309,6 +309,12 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .label-preview-wrap { background: #ece4e8; border-radius: 8px; padding: 20px; overflow: auto; max-height: 70vh; }
 .label-preview-wrap .lbl-page { background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); margin: 0 auto 16px; transform-origin: top left; }
 .lbl-page { position: relative; overflow: hidden; }
+.label-preview-wrap [data-inst] { cursor: pointer; }
+.label-preview-wrap [data-inst]:hover { background: #faf3f7; }
+.label-preview-wrap .lbl.sel { background: #f3e9ef; outline: 2px solid var(--mauve); z-index: 2; }
+.slot { position: absolute; border: 1px dashed #e2d3db; border-radius: 1mm; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 3mm; color: #9a7f8f; }
+.slot:hover { background: #f3e9ef; border-color: var(--mauve); }
+.slot.usado { background: repeating-linear-gradient(45deg, #efe6eb 0 1.5mm, #fff 1.5mm 3mm); border-style: solid; }
 .lbl {
   position: absolute; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   text-align: center; color: #000; font-family: var(--sans); line-height: 1.05;
@@ -3153,6 +3159,16 @@ App.views.painel = {
   let fila = (() => { try { return JSON.parse(localStorage.getItem(CHAVE)) || []; } catch { return []; } })();
   const salvarFila = () => localStorage.setItem(CHAVE, JSON.stringify(fila));
 
+  // Posições individuais na folha: etiquetas fixadas num lugar, espaços marcados como já usados
+  // e ajuste fino (mm) de uma etiqueta só. Cada etiqueta da fila tem uma chave "varianteId#n".
+  const CHAVE_POS = "mova-posicoes-etiquetas";
+  const posVazio = () => ({ fixos: {}, bloq: [], ajuste: {} });
+  let pos = (() => { try { return { ...posVazio(), ...JSON.parse(localStorage.getItem(CHAVE_POS)) }; } catch { return posVazio(); } })();
+  const salvarPos = () => localStorage.setItem(CHAVE_POS, JSON.stringify(pos));
+  const limparPos = () => { pos = posVazio(); salvarPos(); };
+  const temPos = () => Object.keys(pos.fixos).length || pos.bloq.length || Object.keys(pos.ajuste).length;
+  let sel = null; // etiqueta selecionada na prévia
+
   // Medidas em mm. pagL/pagA = página; cols × lins etiquetas; mTopo/mEsq = margens; gapX/gapY = espaço entre etiquetas
   const PRESETS = {
     t40x25: { nome: "Térmica 40 × 25 mm (1 coluna)", pagL: 40, pagA: 25, cols: 1, lins: 1, etqL: 40, etqA: 25, mTopo: 0, mEsq: 0, gapX: 0, gapY: 0 },
@@ -3208,8 +3224,8 @@ App.views.painel = {
         : campos.ref && p.ref ? `<div class="lbl__cod" style="${fs(1.9)}">${U.esc(p.ref)}</div>` : ""}`;
   }
 
-  /** Monta as páginas (HTML) com as etiquetas da fila */
-  function paginasHTML(c, { teste = false } = {}) {
+  /** Distribui as etiquetas da fila pelos espaços da folha. Retorna { L, porPag, ocupado: Map(slot → item), total, paginas } */
+  function distribuir(c, { teste = false } = {}) {
     const L = layout(c);
     const porPag = Math.max(1, L.cols * L.lins);
     const itens = [];
@@ -3217,23 +3233,55 @@ App.views.painel = {
     for (const f of fonte) {
       const a = Loja.variante(f.varianteId);
       if (!a) continue;
-      for (let i = 0; i < f.qtd; i++) itens.push(a);
+      for (let i = 0; i < f.qtd; i++) itens.push({ ...a, chave: `${f.varianteId}#${i}` });
     }
-    if (!itens.length) return { html: "", paginas: 0, total: 0 };
-    const pular = porPag > 1 && !teste ? Math.min(porPag - 1, Math.max(0, c.pular | 0)) : 0;
-    const slots = [...Array(pular).fill(null), ...itens];
-    const paginas = [];
-    for (let i = 0; i < slots.length; i += porPag) paginas.push(slots.slice(i, i + porPag));
+    const ocupado = new Map();
+    const usarPos = !teste && porPag > 1;
+    const pular = usarPos ? Math.min(porPag - 1, Math.max(0, c.pular | 0)) : 0;
+    const bloq = new Set(usarPos ? pos.bloq : []);
+    for (let i = 0; i < pular; i++) bloq.add(i);
+    const livres = [];
+    for (const it of itens) {
+      const s = usarPos ? pos.fixos[it.chave] : undefined;
+      if (s != null && !bloq.has(s) && !ocupado.has(s)) ocupado.set(s, it); else livres.push(it);
+    }
+    let prox = 0;
+    for (const it of livres) {
+      while (bloq.has(prox) || ocupado.has(prox)) prox++;
+      ocupado.set(prox, it);
+    }
+    const maxSlot = Math.max(-1, ...ocupado.keys());
+    const paginas = itens.length ? Math.floor(maxSlot / porPag) + 1 : 0;
+    return { L, porPag, ocupado, bloq, total: itens.length, paginas };
+  }
+
+  /** Monta as páginas (HTML). Na prévia, também desenha os espaços vazios (clicáveis). */
+  function paginasHTML(c, { teste = false, previa = false } = {}) {
+    const d = distribuir(c, { teste });
+    const { L, porPag } = d;
+    if (!d.total) return { html: "", paginas: 0, total: 0, L };
     const pad = Math.max(0.8, Math.min(2, L.etqA * 0.05));
-    const html = paginas.map((pg) => `<div class="lbl-page" style="width:${L.pagL}mm;height:${L.pagA}mm">
-      ${pg.map((it, idx) => {
-        if (!it) return "";
+    let html = "";
+    for (let pg = 0; pg < d.paginas; pg++) {
+      html += `<div class="lbl-page" style="width:${L.pagL}mm;height:${L.pagA}mm">`;
+      for (let idx = 0; idx < porPag; idx++) {
+        const slot = pg * porPag + idx;
+        const it = d.ocupado.get(slot);
         const col = idx % L.cols, lin = Math.floor(idx / L.cols);
-        const x = L.mEsq + col * (L.etqL + L.gapX) + (c.deslocX || 0);
-        const y = L.mTopo + lin * (L.etqA + L.gapY) + (c.deslocY || 0);
-        return `<div class="lbl" style="left:${x}mm;top:${y}mm;width:${L.etqL}mm;height:${L.etqA}mm;padding:${pad}mm">${etiquetaHTML(it, L, c.campos)}</div>`;
-      }).join("")}</div>`).join("");
-    return { html, paginas: paginas.length, total: itens.length, L };
+        const aj = it && !teste ? pos.ajuste[it.chave] || {} : {};
+        const x = L.mEsq + col * (L.etqL + L.gapX) + (c.deslocX || 0) + (aj.dx || 0);
+        const y = L.mTopo + lin * (L.etqA + L.gapY) + (c.deslocY || 0) + (aj.dy || 0);
+        const caixa = `left:${x}mm;top:${y}mm;width:${L.etqL}mm;height:${L.etqA}mm`;
+        if (it) {
+          html += `<div class="lbl ${previa && sel === it.chave ? "sel" : ""}" ${previa ? `data-inst="${it.chave}" data-slot="${slot}" title="Clique para escolher outro lugar para esta etiqueta"` : ""} style="${caixa};padding:${pad}mm">${etiquetaHTML(it, L, c.campos)}</div>`;
+        } else if (previa && porPag > 1) {
+          const usado = d.bloq.has(slot);
+          html += `<div class="slot ${usado ? "usado" : ""}" data-slot="${slot}" style="${caixa}" title="${sel ? "Mover a etiqueta selecionada para cá" : usado ? "Espaço marcado como já usado — clique para liberar" : "Clique para marcar como já usado"}">${usado ? "já usada" : ""}</div>`;
+        }
+      }
+      html += `</div>`;
+    }
+    return { html, paginas: d.paginas, total: d.total, L, d };
   }
 
   function imprimir(teste) {
@@ -3275,7 +3323,7 @@ App.views.painel = {
           <div class="stack">
             <div class="card"><div class="card__head"><h2>Modelo da etiqueta</h2></div><div class="card__body stack" id="eConf"></div></div>
             <div class="card"><div class="card__head"><h2>Prévia</h2><span class="spacer"></span><span class="muted small" id="eInfo"></span></div>
-              <div class="card__body"><div class="label-preview-wrap" id="ePrev"></div></div></div>
+              <div class="card__body stack"><div id="ePos"></div><div class="label-preview-wrap" id="ePrev"></div></div></div>
           </div>
         </div>`;
 
@@ -3308,15 +3356,16 @@ App.views.painel = {
             <div class="chips">${CAMPOS.map(([k, n]) => `<button class="chip ${c.campos[k] ? "on" : ""}" data-campo="${k}">${n}</button>`).join("")}</div></div>
           ${porPag > 1 ? `<label class="field">Pular etiquetas já usadas na 1ª folha <span class="hint">para reaproveitar folha começada (0 a ${porPag - 1})</span>
             <input class="input num" id="cPular" value="${c.pular || 0}" inputmode="numeric" style="max-width:120px"></label>` : ""}
-          <details><summary class="small muted" style="cursor:pointer">Ajuste fino (se a impressão sair deslocada)</summary>
+          <details><summary class="small muted" style="cursor:pointer">Ajuste fino de todas (se a impressão inteira sair deslocada)</summary>
             <div class="form-grid mt"><label class="field">Mover → (mm)<input class="input num" id="cDx" value="${String(c.deslocX || 0).replace(".", ",")}"></label>
             <label class="field">Mover ↓ (mm)<input class="input num" id="cDy" value="${String(c.deslocY || 0).replace(".", ",")}"></label></div></details>`;
       };
 
       const desenharPrevia = () => {
         const c = conf();
-        const r = paginasHTML(c);
+        const r = paginasHTML(c, { previa: true });
         const box = U.$("#ePrev", el);
+        desenharPainelPos(r);
         if (!r.total) {
           // mostra exemplo
           const exemplo = { p: { nome: "Legging Isabela", ref: "MV0001", preco: 210 }, v: { cor: "Preto", tamanho: "M", codigo: "20000001" } };
@@ -3334,10 +3383,81 @@ App.views.painel = {
         U.$("#eInfo", el).textContent = `${r.total} etiqueta(s) · ${r.paginas} ${r.L.pagA > 100 ? "folha(s)" : "página(s)"}${r.paginas > 30 ? " (prévia das 30 primeiras)" : ""}`;
       };
 
+      // Painel do ajuste individual
+      const desenharPainelPos = (r) => {
+        const painel = U.$("#ePos", el);
+        if (!r.total) { painel.innerHTML = ""; return; }
+        const multi = r.L.cols * r.L.lins > 1;
+        let itSel = null, slotSel = null;
+        if (sel && r.d) for (const [s, it] of r.d.ocupado) if (it.chave === sel) { itSel = it; slotSel = s; }
+        if (sel && !itSel) sel = null;
+        if (!itSel) {
+          painel.innerHTML = `<div class="alert alert--info small">${U.icon("tag")}<div>
+            <b>Ajustar uma etiqueta só:</b> clique nela na prévia.${multi ? " Clique num espaço vazio da folha para marcar como <b>já usado</b>." : ""}
+            ${temPos() ? `<br><button class="linkbtn" data-pos="limpar">Desfazer todos os ajustes individuais</button>` : ""}</div></div>`;
+          return;
+        }
+        const porPag = r.L.cols * r.L.lins;
+        const idx = slotSel % porPag;
+        const aj = pos.ajuste[sel] || {};
+        painel.innerHTML = `<div class="card" style="box-shadow:none;border-color:var(--mauve)"><div class="card__body stack" style="gap:10px">
+          <div class="row"><b>${U.esc(itSel.p.nome)}</b><span class="muted">${U.esc(Loja.descVar(itSel.v))}</span><span class="spacer"></span>
+            <button class="iconbtn" data-pos="fechar" title="Cancelar seleção">${U.icon("x")}</button></div>
+          ${multi ? `<div class="small">Está na <b>folha ${Math.floor(slotSel / porPag) + 1}</b>, linha ${Math.floor(idx / r.L.cols) + 1}, coluna ${(idx % r.L.cols) + 1}.
+            <b>Clique no lugar da folha onde ela deve sair</b> (se tiver outra etiqueta lá, elas trocam de lugar).</div>` : ""}
+          <div class="row">
+            <label class="field" style="width:130px">Mover só esta → (mm)<input class="input num" id="pDx" value="${String(aj.dx || 0).replace(".", ",")}" inputmode="decimal"></label>
+            <label class="field" style="width:130px">Mover só esta ↓ (mm)<input class="input num" id="pDy" value="${String(aj.dy || 0).replace(".", ",")}" inputmode="decimal"></label>
+            <span class="spacer"></span>
+            ${multi ? `<button class="btn btn--sm" data-pos="usado" title="Use se este adesivo da folha já foi usado ou está estragado">Este lugar da folha já foi usado</button>` : ""}
+            <button class="btn btn--sm" data-pos="normal">Voltar ao normal</button>
+          </div></div></div>`;
+      };
+      U.$("#ePos", el).addEventListener("change", (e) => {
+        if (!sel || !["pDx", "pDy"].includes(e.target.id)) return;
+        const aj = pos.ajuste[sel] || {};
+        aj[e.target.id === "pDx" ? "dx" : "dy"] = U.parseMoney(e.target.value);
+        if (!aj.dx && !aj.dy) delete pos.ajuste[sel]; else pos.ajuste[sel] = aj;
+        salvarPos(); setTimeout(desenharPrevia, 0);
+      });
+      U.on(el, "click", "[data-pos]", (e, t) => {
+        const a = t.dataset.pos;
+        if (a === "limpar") { limparPos(); sel = null; U.toast("Ajustes individuais desfeitos."); }
+        else if (a === "fechar") sel = null;
+        else if (a === "normal" && sel) { delete pos.fixos[sel]; delete pos.ajuste[sel]; salvarPos(); sel = null; }
+        else if (a === "usado" && sel) {
+          const r = paginasHTML(conf(), { previa: true });
+          for (const [s2, it] of r.d.ocupado) if (it.chave === sel && !pos.bloq.includes(s2)) pos.bloq.push(s2);
+          delete pos.fixos[sel]; salvarPos(); sel = null;
+        }
+        desenharPrevia();
+      });
+      U.on(el, "click", "#ePrev [data-slot]", (e, t) => {
+        const slot = +t.dataset.slot;
+        const inst = t.dataset.inst;
+        if (inst) {
+          if (!sel || sel === inst) { sel = sel === inst ? null : inst; desenharPrevia(); return; }
+          // troca a selecionada com esta
+          const r = paginasHTML(conf(), { previa: true });
+          let slotSel = null;
+          for (const [s2, it] of r.d.ocupado) if (it.chave === sel) slotSel = s2;
+          pos.fixos[sel] = slot;
+          if (slotSel != null) pos.fixos[inst] = slotSel;
+        } else if (sel) {
+          pos.fixos[sel] = slot;
+          pos.bloq = pos.bloq.filter((b) => b !== slot);
+        } else {
+          pos.bloq = pos.bloq.includes(slot) ? pos.bloq.filter((b) => b !== slot) : [...pos.bloq, slot];
+          // quem estava fixado nesse espaço volta para a ordem normal
+          for (const k of Object.keys(pos.fixos)) if (pos.fixos[k] === slot) delete pos.fixos[k];
+        }
+        sel = null; salvarPos(); desenharPrevia();
+      });
+
       const atualizarConf = (fn) => { const c = conf(); fn(c); salvarConf(c); setTimeout(() => { desenharConf(); desenharPrevia(); }, 0); };
       U.$("#eConf", el).addEventListener("change", (e) => {
         const t = e.target;
-        if (t.id === "cPreset") atualizarConf((c) => (c.preset = t.value));
+        if (t.id === "cPreset") { limparPos(); sel = null; atualizarConf((c) => (c.preset = t.value)); }
         else if (t.dataset.cust) atualizarConf((c) => (c.custom[t.dataset.cust] = U.parseMoney(t.value)));
         else if (t.id === "cPular") atualizarConf((c) => (c.pular = parseInt(t.value, 10) || 0));
         else if (t.id === "cDx") atualizarConf((c) => (c.deslocX = U.parseMoney(t.value)));
@@ -3389,7 +3509,7 @@ App.views.painel = {
         if (!(await U.confirm(`Colocar ${lista.reduce((s, i) => s + i.qtd, 0)} etiquetas na fila (uma para cada peça em estoque)?`))) return;
         fila = []; App.Etiquetas.adicionar(lista); desenharFila();
       });
-      U.$("#eLimpar", el).addEventListener("click", () => { fila = []; desenharFila(); });
+      U.$("#eLimpar", el).addEventListener("click", () => { fila = []; limparPos(); sel = null; desenharFila(); });
       U.$("#eImp", el).addEventListener("click", () => imprimir(false));
       U.$("#eTeste", el).addEventListener("click", () => imprimir(true));
 

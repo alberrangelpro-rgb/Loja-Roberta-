@@ -39,7 +39,7 @@ Ou, com a pasta inteira:
 | **Troca** | Aperte **F8**, bipe a peça que voltou (ela volta para o estoque), aperte **F8** de novo e bipe a peça nova. O sistema calcula a diferença. Se sobrar valor para a cliente, devolva em dinheiro/Pix ou gere **vale-troca**. |
 | **Caixa** | Abertura, **sangria** (retirada), **suprimento** (reforço de troco), resumo por forma de pagamento e **fechamento** com conferência do dinheiro (mostra se sobrou ou faltou). |
 | **Produtos e estoque** | Cadastro com grade **cor × tamanho**, custo, estoque mínimo, código do fornecedor. Entrada, saída (defeito, brinde…), **inventário** e histórico de tudo que entrou e saiu. |
-| **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha de etiquetas adesivas** A4/Carta (tipo Pimaco) em impressora comum — dá para colar no tag da gráfica. Dá para pular etiquetas já usadas da folha. |
+| **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha de etiquetas adesivas** A4/Carta (tipo Pimaco) em impressora comum — dá para colar no tag da gráfica. Dá para pular etiquetas já usadas da folha e **mudar o lugar de uma etiqueta só** (clique nela na prévia). |
 | **Vendas** | Histórico, reimpressão do comprovante, cancelamento (devolve as peças ao estoque), exportar planilha. |
 | **Clientes** | Cadastro, compras, tamanho que costuma levar, **fiado** (receber e lembrar no WhatsApp), **vale-troca** e aniversariantes do mês. |
 | **Relatórios** | Faturamento, **lucro estimado** (com custo das peças e taxas da maquininha), formas de pagamento, vendas por categoria e por **tamanho**, peças mais vendidas e **peças paradas**. |
@@ -62,7 +62,7 @@ O painel avisa quando o último backup tem mais de 7 dias.
   ou impressora comum com folha A4 de etiquetas.
 - **Impressora de comprovante**: térmica de 80 mm ou 58 mm (escolha a largura em Configurações).
 - Na janela de impressão do Chrome use: **Margens: Nenhuma**, **Escala: 100%** e desmarque **Cabeçalhos e rodapés**.
-  Se a etiqueta sair deslocada, use o "Ajuste fino" na tela de Etiquetas.
+  Se a impressão inteira sair deslocada, use o "Ajuste fino de todas"; se for só uma etiqueta, clique nela na prévia e ajuste só ela.
 
 ## Avisos
 
