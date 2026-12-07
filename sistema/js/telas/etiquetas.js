@@ -80,7 +80,7 @@
     const fonte = teste ? fila.slice(0, 1).map((f) => ({ ...f, qtd: 1 })) : fila;
     fonte.forEach((f, n) => {
       const a = Loja.variante(f.varianteId);
-      if (!a) return;
+      if (!a || a.p.excluidoEm) return;
       for (let i = 0; i < f.qtd; i++) itens.push({ ...a, chave: `${f.varianteId}#${i}`, num: f.qtd > 1 ? `${n + 1}.${i + 1}` : `${n + 1}`, de: f.qtd, k: i + 1 });
     });
     const ocupado = new Map();
@@ -177,7 +177,7 @@
         </div>`;
 
       const desenharFila = () => {
-        fila = fila.filter((f) => Loja.variante(f.varianteId));
+        fila = fila.filter((f) => { const a = Loja.variante(f.varianteId); return a && !a.p.excluidoEm; });
         const total = fila.reduce((s, f) => s + f.qtd, 0);
         U.$("#eFila", el).innerHTML = fila.length ? `<table class="t compact fila-etq"><thead><tr><th class="center">Nº</th><th>Peça</th><th>Variação</th><th class="num">Preço</th><th class="num">Qtd.</th><th></th></tr></thead><tbody>
           ${fila.map((f, i) => {

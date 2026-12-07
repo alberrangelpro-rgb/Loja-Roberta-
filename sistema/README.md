@@ -38,17 +38,32 @@ Ou, com a pasta inteira:
 | **Vender** | Bipe o código de barras (ou clique no tamanho da peça). **F2** finaliza, **F4** escolhe a cliente, **F8** liga o modo troca. Desconto em % ou R$, preço editável, pagamento dividido (Pix + cartão…), troco automático, parcelas no crédito. |
 | **Troca** | Aperte **F8**, bipe a peça que voltou (ela volta para o estoque), aperte **F8** de novo e bipe a peça nova. O sistema calcula a diferença. Se sobrar valor para a cliente, devolva em dinheiro/Pix ou gere **vale-troca**. |
 | **Caixa** | Abertura, **sangria** (retirada), **suprimento** (reforço de troco), resumo por forma de pagamento e **fechamento** com conferência do dinheiro (mostra se sobrou ou faltou). |
-| **Produtos e estoque** | Cadastro com grade **cor × tamanho**, custo, estoque mínimo, código do fornecedor. Entrada, saída (defeito, brinde…), **inventário** e histórico de tudo que entrou e saiu. |
+| **Produtos e estoque** | Cadastro com grade **cor × tamanho**, custo, estoque mínimo, código do fornecedor. Entrada, saída (defeito, brinde…), **inventário** e histórico de tudo que entrou e saiu. **Excluir peças** (lixeirinha na linha ou várias de uma vez marcando as caixinhas) — vão para a **Lixeira**, de onde dá para restaurar. **Exportar estoque** em planilha. |
 | **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha de etiquetas adesivas** A4/Carta (tipo Pimaco) em impressora comum — dá para colar no tag da gráfica. Dá para pular etiquetas já usadas da folha e **mudar o lugar de uma etiqueta só** (clique nela na prévia ou na linha da fila — o número é o mesmo nos dois). |
 | **Vendas** | Histórico, reimpressão do comprovante, cancelamento (devolve as peças ao estoque), exportar planilha. |
 | **Clientes** | Cadastro, compras, tamanho que costuma levar, **fiado** (receber e lembrar no WhatsApp), **vale-troca** e aniversariantes do mês. |
 | **Relatórios** | Faturamento, **lucro estimado** (com custo das peças e taxas da maquininha), formas de pagamento, vendas por categoria e por **tamanho**, peças mais vendidas e **peças paradas**. |
 
+## Segurança
+
+- **Senha de gerente** (Configurações → Segurança, opcional): pedida antes de cancelar venda, dar desconto ou mudar
+  preço no Vender, excluir/restaurar peças, saída e ajuste de estoque, sangria, restaurar backup e apagar dados.
+  Depois de digitada, não é pedida de novo por 3 minutos.
+- **Registro de atividades** (Configurações → Segurança → Ver registro): anota cancelamentos, exclusões, ajustes de
+  estoque, descontos, preços alterados no caixa, sangrias, abertura e fechamento de caixa.
+- **Uma aba só**: se o sistema for aberto duas vezes, a segunda aba fica bloqueada (duas abertas ao mesmo tempo
+  poderiam gravar uma por cima da outra).
+- Venda cancelada de um caixa **já fechado**: o dinheiro devolvido sai do caixa de hoje como **estorno**.
+
 ## Backup (importante!)
 
 Os dados ficam **só neste computador**. Se ele quebrar ou o histórico do navegador for apagado, eles se perdem.
 
-- No **fechamento do caixa** o sistema já baixa um backup (arquivo `.json`).
+- **Backup automático (recomendado):** em Configurações → Backup, clique em **Escolher pasta** e escolha a pasta do
+  **Google Drive para computador** (ou OneDrive). O sistema grava o backup sozinho alguns segundos depois de cada venda,
+  entrada ou cadastro — um arquivo por dia. Ao reabrir o navegador, se aparecer "Backup automático pausado" no canto
+  inferior esquerdo, é só clicar para liberar.
+- No **fechamento do caixa** o sistema também faz um backup.
 - Ou em **Configurações → Baixar backup**.
 - Guarde o arquivo no Google Drive, e-mail ou mande para você no WhatsApp.
 - Para trocar de computador: baixe o backup no antigo e use **Restaurar backup** no novo.

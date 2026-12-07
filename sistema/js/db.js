@@ -5,8 +5,10 @@
    ===================================================================== */
 (function () {
   const NOME = "mova-sistema";
-  const VERSAO = 1;
-  const COLECOES = ["produtos", "movimentos", "vendas", "caixas", "clientes", "recebimentos", "config"];
+  const VERSAO = 2;
+  const COLECOES = ["produtos", "movimentos", "vendas", "caixas", "clientes", "recebimentos", "config", "log"];
+  // Chaves de config que pertencem só a este computador (não vão no backup nem são apagadas ao restaurar)
+  const local = (c, id) => c === "config" && String(id).startsWith("local:");
 
   const mem = {};
   COLECOES.forEach((c) => (mem[c] = new Map()));
@@ -121,23 +123,21 @@
     // ---- Backup ----
     exportar() {
       const out = { app: "mova-sistema", versao: VERSAO, exportadoEm: U.now(), dados: {} };
-      COLECOES.forEach((c) => (out.dados[c] = DB.all(c)));
+      COLECOES.forEach((c) => (out.dados[c] = DB.all(c).filter((it) => !local(c, it.id))));
       return out;
     },
     async importar(json, { substituir = true } = {}) {
       if (!json || json.app !== "mova-sistema" || !json.dados) throw new Error("Arquivo de backup inválido.");
       const ops = [];
       for (const c of COLECOES) {
-        if (substituir) { for (const id of mem[c].keys()) ops.push({ c, del: id }); }
-        for (const it of json.dados[c] || []) ops.push({ c, put: it });
+        if (substituir) { for (const id of mem[c].keys()) if (!local(c, id)) ops.push({ c, del: id }); }
+        for (const it of json.dados[c] || []) if (!local(c, it.id)) ops.push({ c, put: it });
       }
-      // Grava em blocos para não travar
-      for (const c of COLECOES) mem[c].clear();
       await DB.batch(ops);
     },
     async apagarTudo() {
       const ops = [];
-      for (const c of COLECOES) for (const id of mem[c].keys()) ops.push({ c, del: id });
+      for (const c of COLECOES) for (const id of mem[c].keys()) if (!local(c, id)) ops.push({ c, del: id });
       await DB.batch(ops);
     },
   };

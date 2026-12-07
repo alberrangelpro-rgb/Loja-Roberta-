@@ -2,6 +2,8 @@
    Caixa: abertura, sangria, suprimento, fechamento e histórico
    ===================================================================== */
 (function () {
+  const NOME_MOV = { sangria: "Sangria", suprimento: "Suprimento", estorno: "Estorno" };
+  const SAI = (m) => m.tipo === "sangria" || m.tipo === "estorno";
   function tabelaResumo(cx, r) {
     const linhas = Loja.FORMAS.map((f) => {
       const v = r.porForma[f.id] || 0, rc = r.recebPorForma[f.id] || 0;
@@ -21,7 +23,7 @@
       <tr><td>+ Vendas em dinheiro (já tirando o troco)</td><td class="num">${U.money(r.dinheiroVendas)}</td></tr>
       ${r.recebPorForma.dinheiro ? `<tr><td>+ Fiado recebido em dinheiro</td><td class="num">${U.money(r.recebPorForma.dinheiro)}</td></tr>` : ""}
       <tr><td>+ Suprimentos</td><td class="num">${U.money(r.suprimentos)}</td></tr>
-      <tr><td>− Sangrias / retiradas</td><td class="num">${U.money(r.sangrias)}</td></tr>
+      <tr><td>− Sangrias, retiradas e estornos</td><td class="num">${U.money(r.sangrias)}</td></tr>
       <tfoot><tr><td>Dinheiro que deve ter na gaveta</td><td class="num">${U.money(r.esperadoDinheiro)}</td></tr></tfoot>
     </table>`;
   }
@@ -45,7 +47,7 @@
         ${lin("Suprimentos", U.num2(r.suprimentos))}${lin("Sangrias", "-" + U.num2(r.sangrias))}
         <tr class="b"><td>ESPERADO</td><td class="r">${U.num2(r.esperadoDinheiro)}</td></tr>
         ${cx.fechamento ? lin("Contado", U.num2(cx.contado)) + `<tr class="b"><td>DIFERENÇA</td><td class="r">${U.num2(cx.diferenca)}</td></tr>` : ""}</table>
-      ${cx.movimentos.length ? `<hr><div class="b">SANGRIAS E SUPRIMENTOS</div><table>${cx.movimentos.map((m) => lin(`${U.fmtTime(m.data)} ${m.tipo === "sangria" ? "Sangria" : "Suprim."} ${U.esc(m.obs)}`, (m.tipo === "sangria" ? "-" : "") + U.num2(m.valor))).join("")}</table>` : ""}
+      ${cx.movimentos.length ? `<hr><div class="b">SANGRIAS E SUPRIMENTOS</div><table>${cx.movimentos.map((m) => lin(`${U.fmtTime(m.data)} ${NOME_MOV[m.tipo] || m.tipo} ${U.esc(m.obs)}`, (SAI(m) ? "-" : "") + U.num2(m.valor))).join("")}</table>` : ""}
       ${cx.obsFechamento ? `<hr><div>Obs.: ${U.esc(cx.obsFechamento)}</div>` : ""}
       <hr><div class="c">Impresso em ${U.fmtDateTime(new Date())}</div><div class="c" style="margin-top:4mm">.</div></div>`;
   }
@@ -103,7 +105,7 @@
           const fechado = await Loja.fecharCaixa(U.parseMoney(inp.value), U.$("#obs", m).value);
           const imp = U.$("#imp", m).checked, bkp = U.$("#bkp", m).checked;
           close();
-          if (bkp) Loja.baixarBackup();
+          if (bkp) await Loja.baixarBackup();
           if (imp) imprimirRelatorio(fechado);
           U.toast("Caixa fechado.", "ok");
           App.rerender();
@@ -138,7 +140,9 @@
           <button class="btn btn--brand btn--lg" id="abrir">${U.icon("unlock")} Abrir caixa</button></div></div>`;
       } else {
         const r = Loja.resumoCaixa(cx);
-        topo = `
+        const esq = Loja.caixaEsquecido();
+        topo = `${esq ? `<div class="alert alert--warn mb">${U.icon("alert")}<div>Este caixa foi aberto em <b>${U.fmtDate(esq.abertura)}</b> e ainda não foi fechado.
+            Feche-o (conferindo o dinheiro) e abra um novo para as vendas de hoje ficarem separadas.</div></div>` : ""}
           <div class="grid grid-4 mb">
             <div class="card stat"><div class="stat__label">Caixa nº ${cx.numero}</div><div class="stat__value" style="font-size:22px">Aberto</div><div class="stat__hint">desde ${U.fmtDateTime(cx.abertura)}</div></div>
             <div class="card stat"><div class="stat__label">Total vendido</div><div class="stat__value">${U.money(r.total)}</div><div class="stat__hint">${r.vendas.length} vendas · ${r.pecas} peças</div></div>
@@ -151,7 +155,7 @@
           </div>
           ${cx.movimentos.length ? `<div class="card mb"><div class="card__head"><h2>Sangrias e suprimentos</h2></div><div class="card__body flush">
             <table class="t"><thead><tr><th>Hora</th><th>Tipo</th><th>Motivo</th><th class="num">Valor</th></tr></thead><tbody>
-            ${cx.movimentos.map((m) => `<tr><td>${U.fmtTime(m.data)}</td><td><span class="badge ${m.tipo === "sangria" ? "badge--warn" : "badge--ok"}">${m.tipo === "sangria" ? "Sangria" : "Suprimento"}</span></td><td>${U.esc(m.obs)}</td><td class="num">${U.money(m.valor)}</td></tr>`).join("")}
+            ${cx.movimentos.map((m) => `<tr><td>${U.fmtTime(m.data)}</td><td><span class="badge ${SAI(m) ? "badge--warn" : "badge--ok"}">${NOME_MOV[m.tipo] || m.tipo}</span></td><td>${U.esc(m.obs)}</td><td class="num">${SAI(m) ? "− " : ""}${U.money(m.valor)}</td></tr>`).join("")}
             </tbody></table></div></div>` : ""}`;
       }
 
@@ -177,7 +181,7 @@
         U.$("#fundo").addEventListener("keydown", (e) => e.key === "Enter" && go());
       } else {
         U.$("#sup").addEventListener("click", () => movimento("suprimento"));
-        U.$("#san").addEventListener("click", () => movimento("sangria"));
+        U.$("#san").addEventListener("click", async () => { if (await App.autorizar("fazer sangria")) movimento("sangria"); });
         U.$("#parc").addEventListener("click", () => imprimirRelatorio(cx));
         U.$("#fechar").addEventListener("click", fechar);
       }

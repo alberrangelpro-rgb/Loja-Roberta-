@@ -57,6 +57,9 @@ App.views.painel = {
         ${diasBackup === Infinity ? "Você ainda não fez nenhum backup." : `Seu último backup foi há ${diasBackup} dias.`}
         Os dados ficam só neste computador — <button class="linkbtn" data-backup>baixe um backup agora</button> e guarde no Google Drive ou no WhatsApp.</div></div>` : ""}
 
+      ${Loja.caixaEsquecido() ? `<div class="alert alert--warn mb">${U.icon("alert")}<div>O caixa foi aberto em <b>${U.fmtDate(cx.abertura)}</b> e não foi fechado.
+        <a href="#/caixa">Feche o caixa</a> conferindo o dinheiro e abra um novo para hoje.</div></div>` : ""}
+
       <div class="grid grid-4 mb">
         <div class="card stat"><div class="stat__label">Vendido hoje</div><div class="stat__value">${U.money(totHoje)}</div>
           <div class="stat__hint">${vHoje.length} venda${vHoje.length === 1 ? "" : "s"}${vHoje.length ? ` · ticket médio ${U.money(totHoje / vHoje.length)}` : ""}</div></div>

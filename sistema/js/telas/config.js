@@ -31,6 +31,57 @@
     App.ir("estoque");
   }
 
+  async function definirSenha() {
+    if (Loja.temSenha()) {
+      const atual = await U.prompt("Senha atual", { title: "Alterar senha de gerente", type: "password", ok: "Continuar" });
+      if (atual == null) return;
+      if (!(await Loja.conferirSenha(atual))) { U.toast("Senha atual incorreta.", "bad"); return; }
+    }
+    const nova = await U.prompt("Nova senha (mínimo 4 números ou letras)", { title: "Senha de gerente", type: "password", ok: "Continuar" });
+    if (nova == null) return;
+    if (nova.trim().length < 4) { U.toast("A senha precisa ter pelo menos 4 caracteres.", "bad"); return; }
+    const conf = await U.prompt("Digite a nova senha de novo", { title: "Confirmar senha", type: "password", ok: "Salvar senha" });
+    if (conf == null) return;
+    if (conf !== nova) { U.toast("As senhas não são iguais.", "bad"); return; }
+    await Loja.definirSenha(nova.trim());
+    U.toast("Senha de gerente salva.", "ok");
+    App.rerender();
+  }
+  async function removerSenha() {
+    const atual = await U.prompt("Senha atual", { title: "Remover senha de gerente", type: "password", ok: "Remover senha" });
+    if (atual == null) return;
+    if (!(await Loja.conferirSenha(atual))) { U.toast("Senha incorreta.", "bad"); return; }
+    await Loja.definirSenha(null);
+    U.toast("Senha removida.", "ok");
+    App.rerender();
+  }
+
+  function atividades() {
+    let q = "";
+    const desenhar = (m) => {
+      const lista = Loja.atividades().filter((a) => U.match(q, Loja.ACOES[a.acao] || a.acao, a.detalhe));
+      U.$("#atvLista", m).innerHTML = lista.length ? `<table class="t compact"><thead><tr><th>Data</th><th>O quê</th><th>Detalhes</th></tr></thead><tbody>
+        ${lista.slice(0, 500).map((a) => `<tr><td class="nowrap">${U.fmtDateTime(a.data)}</td><td class="nowrap"><span class="badge">${U.esc(Loja.ACOES[a.acao] || a.acao)}</span></td><td class="small">${U.esc(a.detalhe)}</td></tr>`).join("")}
+        </tbody></table>` : `<div class="empty">Nada registrado${q ? " com essa busca" : " ainda"}.</div>`;
+    };
+    U.modal({
+      title: "Registro de atividades",
+      size: "xl",
+      body: `<p class="muted" style="margin-top:0">Tudo o que mexe em dinheiro ou estoque fora de uma venda normal fica anotado aqui: exclusões, cancelamentos, ajustes de estoque, preços alterados no caixa, descontos, sangrias, abertura e fechamento de caixa.</p>
+        <div class="search mb"><span>${U.icon("search")}</span><input class="input" id="atvQ" placeholder="Buscar (ex.: cancelada, desconto, nome da peça)"></div>
+        <div class="card table-wrap" id="atvLista" style="max-height:60vh;overflow:auto"></div>`,
+      foot: `<button class="btn" id="atvCsv">${U.icon("down")} Exportar planilha</button><button class="btn btn--primary" data-close>Fechar</button>`,
+      onOpen: (m) => {
+        U.$("#atvQ", m).addEventListener("input", U.debounce((e) => { q = e.target.value; desenhar(m); }, 120));
+        U.$("#atvCsv", m).addEventListener("click", () => {
+          const rows = [["Data", "Hora", "Ação", "Detalhes"], ...Loja.atividades().map((a) => [U.fmtDate(a.data), U.fmtTime(a.data), Loja.ACOES[a.acao] || a.acao, a.detalhe])];
+          U.download(`atividades-${U.dayKey(new Date())}.csv`, U.csv(rows), "text/csv;charset=utf-8");
+        });
+        desenhar(m);
+      },
+    });
+  }
+
   App.views.config = {
     render(el) {
       const c = Loja.cfg();
@@ -66,6 +117,18 @@
                   <label class="field">${n}<input class="input num" data-tx="${k}" value="${U.num2(c.taxas[k]).replace(/,00$/, "")}" inputmode="decimal"></label>`).join("")}
                 <label class="field">Máximo de parcelas<input class="input num" id="cParc" value="${c.parcelasMax}" inputmode="numeric"></label>
               </div></div></div>
+            <div class="card"><div class="card__head"><h2>Segurança</h2></div><div class="card__body stack">
+              <div class="alert ${Loja.temSenha() ? "alert--ok" : "alert--info"}">${U.icon("lock")}<div>${Loja.temSenha()
+                ? "<b>Senha de gerente ligada.</b> O sistema pede a senha antes de:"
+                : "<b>Sem senha de gerente.</b> Se outra pessoa for usar o caixa, crie uma senha. Ela será pedida antes de:"}
+                <div class="small" style="margin-top:4px">cancelar venda · dar desconto ou mudar preço no Vender · excluir/restaurar peças · saída e ajuste de estoque · sangria · restaurar backup · apagar dados</div></div></div>
+              <div class="row"><button class="btn btn--primary" id="sSenha">${U.icon("lock")} ${Loja.temSenha() ? "Alterar senha" : "Criar senha de gerente"}</button>
+                ${Loja.temSenha() ? `<button class="btn" id="sSemSenha">Remover senha</button>` : ""}</div>
+              <p class="muted small" style="margin:0">Depois de digitar a senha, ela não é pedida de novo por 3 minutos.</p>
+              <hr style="border:none;border-top:1px solid var(--line);margin:4px 0">
+              <div class="row"><div class="grow"><b style="font-weight:500">Registro de atividades</b><div class="muted small">${DB.count("log")} registro(s): cancelamentos, exclusões, ajustes, descontos, sangrias…</div></div>
+                <button class="btn" id="sLog">${U.icon("history")} Ver registro</button></div>
+            </div></div>
           </div>
 
           <div class="stack">
@@ -84,7 +147,14 @@
             <div class="card"><div class="card__head"><h2>Backup dos dados</h2></div><div class="card__body stack">
               <div class="alert ${dias >= 7 ? "alert--warn" : "alert--ok"}">${dias === Infinity ? "Nenhum backup feito ainda." : dias === 0 ? "Último backup: hoje." : `Último backup: há ${dias} dia(s).`}</div>
               <p style="margin:0" class="small">Tudo fica salvo <b>neste navegador, neste computador</b>. Se o computador quebrar ou o histórico do navegador for apagado, os dados se perdem. Baixe um backup toda semana (o fechamento de caixa já oferece) e guarde no Google Drive, e-mail ou WhatsApp.</p>
-              <div class="row"><button class="btn btn--primary" id="bk">${U.icon("down")} Baixar backup</button>
+              ${Loja.podePasta() ? `<div class="card" style="box-shadow:none"><div class="card__body stack" style="gap:8px">
+                <b style="font-weight:500">Backup automático numa pasta</b>
+                ${Loja.pastaBackup() ? `<div class="small">Salvando na pasta <b>${U.esc(Loja.pastaBackup().name)}</b> alguns segundos depois de cada venda, entrada ou cadastro (um arquivo por dia).</div>
+                  <div class="row"><button class="btn btn--sm" id="pTrocar">Trocar pasta</button><button class="btn btn--sm" id="pParar">Desligar</button></div>`
+                : `<div class="small muted">Escolha uma pasta — de preferência a do <b>Google Drive para computador</b> ou OneDrive — e o sistema grava o backup sozinho, sem precisar lembrar.</div>
+                  <div><button class="btn btn--brand btn--sm" id="pEscolher">Escolher pasta</button></div>`}
+              </div></div>` : ""}
+              <div class="row"><button class="btn btn--primary" id="bk">${U.icon("down")} ${Loja.pastaBackup() ? "Fazer backup agora" : "Baixar backup"}</button>
                 <label class="btn">${U.icon("up")} Restaurar backup<input type="file" id="rest" accept=".json,application/json" hidden></label></div>
               <p class="muted small" style="margin:0" id="uso"></p>
               <p class="small" style="margin:0">Para usar em <b>outro computador</b>: baixe o backup aqui e restaure lá.</p>
@@ -121,27 +191,41 @@
       U.$("#cMin", el).addEventListener("change", (e) => Loja.salvarCfg({ estoqueMinimo: Math.max(0, parseInt(e.target.value, 10) || 0) }));
       U.$("#cNeg", el).addEventListener("change", (e) => Loja.salvarCfg({ permitirNegativo: e.target.checked }));
       U.$("#imp", el).addEventListener("click", () => importarCatalogo(el));
-      U.$("#bk", el).addEventListener("click", () => { Loja.baixarBackup(); App.rerender(); });
+      U.$("#bk", el).addEventListener("click", async () => { await Loja.baixarBackup(); App.rerender(); });
+      U.$("#sSenha", el).addEventListener("click", definirSenha);
+      const ss = U.$("#sSemSenha", el); if (ss) ss.addEventListener("click", removerSenha);
+      U.$("#sLog", el).addEventListener("click", atividades);
+      const escolher = async () => {
+        try { await Loja.escolherPastaBackup(); U.toast(`Backup automático ligado na pasta "${Loja.pastaBackup().name}".`, "ok"); }
+        catch (e) { if (e.name !== "AbortError") U.toast("Não foi possível usar essa pasta: " + e.message, "bad"); }
+        App.rerender();
+      };
+      [U.$("#pEscolher", el), U.$("#pTrocar", el)].forEach((b) => b && b.addEventListener("click", escolher));
+      const pp = U.$("#pParar", el); if (pp) pp.addEventListener("click", async () => { await Loja.pararPastaBackup(); U.toast("Backup automático desligado."); App.rerender(); });
       U.$("#rest", el).addEventListener("change", async (e) => {
         const file = e.target.files[0];
         if (!file) return;
         try {
           const json = JSON.parse(await file.text());
           if (json.app !== "mova-sistema") throw new Error("Este arquivo não é um backup do sistema.");
+          if (!(await App.autorizar("restaurar backup"))) { e.target.value = ""; return; }
           const n = json.dados;
           if (!(await U.confirm(`Restaurar o backup de <b>${U.fmtDateTime(json.exportadoEm)}</b>?<br><br>
             Ele tem ${(n.produtos || []).length} peças, ${(n.vendas || []).length} vendas e ${(n.clientes || []).length} clientes.<br>
             <b>Os dados atuais deste computador serão substituídos.</b>`, { ok: "Restaurar", danger: true }))) return;
           await DB.importar(json);
+          Loja.log("backup_restaurado", `Backup de ${U.fmtDateTime(json.exportadoEm)} restaurado`);
           U.toast("Backup restaurado!", "ok");
           App.ir("painel"); App.rerender();
         } catch (err) { U.toast("Não foi possível restaurar: " + err.message, "bad"); }
         e.target.value = "";
       });
       U.$("#zerar", el).addEventListener("click", async () => {
+        if (!(await App.autorizar("apagar todos os dados"))) return;
         const t = await U.prompt('Isto apaga peças, vendas, clientes e caixas deste computador. Para confirmar, digite APAGAR.', { title: "Apagar tudo", ok: "Apagar" });
         if (t !== "APAGAR") return;
         await DB.apagarTudo();
+        Loja.log("dados_apagados", "Todos os dados foram apagados");
         localStorage.removeItem("mova-carrinho"); localStorage.removeItem("mova-fila-etiquetas");
         U.toast("Todos os dados foram apagados.");
         App.ir("painel"); App.rerender();

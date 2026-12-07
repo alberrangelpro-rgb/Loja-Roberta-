@@ -4,6 +4,51 @@
    ===================================================================== */
 (function () {
   const filtro = { q: "", cat: "", situacao: "", inativos: false, aba: "produtos", movQ: "", movTipo: "" };
+  const marcadas = new Set(); // peças selecionadas na lista (ações em massa)
+  const marcadasLix = new Set(); // peças selecionadas na lixeira
+
+  // ------------------------------------------------------------------
+  // Excluir (lixeira), restaurar e apagar de vez
+  // ------------------------------------------------------------------
+  async function excluirPecas(ids, { depois } = {}) {
+    const ps = ids.map((id) => Loja.produto(id)).filter((p) => p && !p.excluidoEm);
+    if (!ps.length) return false;
+    if (!(await App.autorizar("excluir peças"))) return false;
+    const un = ps.reduce((s, p) => s + Math.max(0, Loja.estoqueTotal(p)), 0);
+    const nomes = ps.length === 1 ? `<b>${U.esc(ps[0].nome)}</b>` : `<b>${ps.length} peças</b>`;
+    const msg = `Excluir ${nomes}?<br><br>${un ? `⚠️ ${ps.length === 1 ? "Ela ainda tem" : "Elas ainda têm"} <b>${un} un. em estoque</b>, que deixam de contar no estoque.<br><br>` : ""}
+      ${ps.length === 1 ? "A peça vai" : "As peças vão"} para a <b>Lixeira</b>: some${ps.length === 1 ? "" : "m"} do estoque, do Vender e das etiquetas.
+      As vendas antigas continuam no histórico. Dá para restaurar pela aba Lixeira.`;
+    if (!(await U.confirm(msg, { title: "Excluir peça" + (ps.length > 1 ? "s" : ""), ok: "Excluir", danger: true }))) return false;
+    const n = await Loja.excluirProdutos(ps.map((p) => p.id));
+    ps.forEach((p) => marcadas.delete(p.id));
+    U.toast(n === 1 ? `${ps[0].nome} foi para a lixeira.` : `${n} peças foram para a lixeira.`, "", {
+      texto: "Desfazer", fn: async () => { await Loja.restaurarProdutos(ps.map((p) => p.id)); U.toast("Exclusão desfeita.", "ok"); App.rerender(); },
+    });
+    if (depois) depois(); else App.rerender();
+    return true;
+  }
+  async function restaurarPecas(ids) {
+    if (!(await App.autorizar("restaurar peças"))) return;
+    const n = await Loja.restaurarProdutos(ids);
+    ids.forEach((id) => marcadasLix.delete(id));
+    U.toast(n === 1 ? "Peça restaurada — voltou para o estoque com as quantidades que tinha." : `${n} peças restauradas.`, "ok");
+    App.rerender();
+  }
+  async function apagarDeVez(ids) {
+    const ps = ids.map((id) => DB.get("produtos", id)).filter((p) => p && p.excluidoEm);
+    if (!ps.length) return;
+    if (!(await App.autorizar("apagar peças definitivamente"))) return;
+    const vendidas = ps.filter((p) => DB.all("vendas").some((v) => v.itens.some((i) => i.produtoId === p.id))).length;
+    if (!(await U.confirm(`Apagar ${ps.length === 1 ? `<b>${U.esc(ps[0].nome)}</b>` : `<b>${ps.length} peças</b>`} <b>definitivamente</b>? Isto não dá para desfazer.
+      ${vendidas ? `<br><br>${vendidas === 1 && ps.length === 1 ? "Esta peça já foi vendida" : `${vendidas} já foram vendidas`}: as vendas antigas continuam nos relatórios e no histórico (com nome, cor e tamanho), mas a ficha da peça e os códigos de barras deixam de existir.` : ""}`,
+      { title: "Apagar de vez", ok: "Apagar definitivamente", danger: true }))) return;
+    const n = await Loja.apagarDeVez(ps.map((p) => p.id));
+    ps.forEach((p) => marcadasLix.delete(p.id));
+    U.toast(`${n} peça(s) apagada(s) definitivamente.`);
+    App.rerender();
+  }
+  App.excluirPecas = excluirPecas;
 
   // ------------------------------------------------------------------
   // Editor de produto
@@ -195,6 +240,8 @@
           aqui.add(c);
         }
       }
+      const mudouEstoque = p.variantes.some((v) => existentes.has(v.id) && v.novoEstoque != null && v.novoEstoque !== estoqueAoAbrir.get(v.id));
+      if (mudouEstoque && !(await App.autorizar("alterar o estoque"))) return;
       if (!p.preco) U.toast("Peça salva sem preço de venda.", "warn");
       for (const v of p.variantes) if (!v.codigo) v.codigo = Loja.novoCodigo();
       const iniciais = p.variantes.filter((v) => !existentes.has(v.id) && v.inicial > 0).map((v) => ({ varianteId: v.id, qtd: v.inicial, tipo: "cadastro", obs: "Estoque inicial", custo: p.custo || null }));
@@ -222,18 +269,7 @@
     });
 
     const exc = U.$("#excluir", el);
-    if (exc) exc.addEventListener("click", async () => {
-      const vendida = DB.all("vendas").some((v) => v.itens.some((i) => i.produtoId === p.id));
-      if (vendida) {
-        if (await U.confirm("Esta peça já foi vendida, então não pode ser apagada (o histórico precisa dela). Quer <b>desativar</b>? Ela some do Vender mas continua nos relatórios.", { ok: "Desativar" })) {
-          const o = DB.get("produtos", p.id); o.ativo = false; await DB.put("produtos", o); m.close(); App.rerender();
-        }
-        return;
-      }
-      if (!(await U.confirm(`Apagar <b>${U.esc(p.nome)}</b> e todas as variações? Não dá para desfazer.`, { ok: "Apagar", danger: true }))) return;
-      await DB.del("produtos", p.id);
-      m.close(); U.toast("Peça apagada."); App.ir("estoque");
-    });
+    if (exc) exc.addEventListener("click", () => excluirPecas([p.id], { depois: () => { m.close(); App.rerender(); } }));
 
     tudo();
   }
@@ -246,7 +282,8 @@
     saida: ["Saída de estoque", "Peças que saíram sem venda: defeito, perda, brinde, uso próprio, consignado…"],
     ajuste: ["Ajustar contagem (inventário)", "Digite quanto tem de verdade na loja. O sistema corrige a diferença e registra no histórico."],
   };
-  function movimentoGrade(tipo, produtoIds = []) {
+  async function movimentoGrade(tipo, produtoIds = []) {
+    if (tipo !== "entrada" && !(await App.autorizar(tipo === "saida" ? "dar saída no estoque" : "ajustar o estoque"))) return;
     const qtds = new Map(); // varianteId -> número digitado
     const lista = [];
     const custos = new Map(); // produtoId -> custo unitário
@@ -379,6 +416,7 @@
   function ficha(id) {
     const p = Loja.produto(id);
     if (!p) { U.toast("Peça não encontrada.", "bad"); return; }
+    if (p.excluidoEm) { U.toast(`${p.nome} está na lixeira. Restaure pela aba Lixeira para abrir a ficha.`, "warn"); return; }
     const cs = [...new Set(Loja.variantesOrdenadas(p).map((v) => v.cor || ""))];
     const ts = [...new Set(p.variantes.map((v) => v.tamanho || ""))].sort(Loja.ordTam);
     const movs = DB.all("movimentos").filter((mv) => mv.produtoId === id).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 30);
@@ -411,7 +449,8 @@
           ${movs.map((mv) => `<tr><td class="nowrap">${U.fmtDateTime(mv.data)}</td><td><span class="badge badge--${(Loja.TIPOS_MOV[mv.tipo] || {}).badge || ""}">${(Loja.TIPOS_MOV[mv.tipo] || {}).nome || mv.tipo}</span></td>
             <td>${U.esc(mv.variante)}</td><td class="num">${mv.qtd > 0 ? "+" : ""}${mv.qtd}</td><td class="num">${mv.saldo}</td><td class="small">${U.esc(mv.obs)}</td></tr>`).join("")}
           </tbody></table>` : `<div class="empty">Sem movimentações.</div>`}</div>`,
-      foot: `<button class="btn" data-a="duplicar">${U.icon("copy")} Duplicar</button>
+      foot: `<button class="btn btn--danger" data-a="excluir" style="margin-right:auto">${U.icon("trash")} Excluir</button>
+        <button class="btn" data-a="duplicar">${U.icon("copy")} Duplicar</button>
         <button class="btn" data-a="etiquetas">${U.icon("tag")} Etiquetas</button>
         <button class="btn" data-a="saida">${U.icon("up")} Saída</button>
         <button class="btn" data-a="ajuste">${U.icon("swap")} Ajustar contagem</button>
@@ -421,6 +460,7 @@
         close();
         const a = t.dataset.a;
         if (a === "editar") editor(p);
+        else if (a === "excluir") excluirPecas([p.id]);
         else if (a === "etiquetas") { App.Etiquetas.adicionar(p.variantes.map((v) => ({ varianteId: v.id, qtd: Math.max(1, v.estoque || 0) }))); App.ir("etiquetas"); }
         else if (a === "duplicar") {
           const copia = JSON.parse(JSON.stringify(p));
@@ -447,14 +487,17 @@
   function desenharLista(el) {
     const lista = linhasProdutos();
     const tot = lista.reduce((s, p) => s + Loja.estoqueTotal(p), 0);
-    U.$("#listaProd", el).innerHTML = lista.length ? `<table class="t"><thead><tr><th>Ref.</th><th>Peça</th><th>Cores</th><th>Tamanhos</th><th class="num">Preço</th><th class="num">Estoque</th><th></th></tr></thead><tbody>
+    for (const id of [...marcadas]) if (!lista.some((p) => p.id === id)) marcadas.delete(id); // tira da seleção o que saiu do filtro
+    const todas = lista.length && lista.every((p) => marcadas.has(p.id));
+    U.$("#listaProd", el).innerHTML = lista.length ? `<table class="t"><thead><tr><th class="chk"><input type="checkbox" id="selTodas" title="Selecionar todas" ${todas ? "checked" : ""}></th><th>Ref.</th><th>Peça</th><th>Cores</th><th>Tamanhos</th><th class="num">Preço</th><th class="num">Estoque</th><th></th></tr></thead><tbody>
       ${lista.map((p) => {
         const e = Loja.estoqueTotal(p);
         const baixo = p.variantes.filter((v) => (v.estoque || 0) <= Loja.minimo(p, v) && (v.estoque || 0) > 0).length;
         const zer = p.variantes.filter((v) => (v.estoque || 0) <= 0).length;
         const cores = [...new Set(p.variantes.map((v) => v.cor).filter(Boolean))];
         const tams = [...new Set(p.variantes.map((v) => v.tamanho).filter(Boolean))].sort(Loja.ordTam);
-        return `<tr class="click" data-ficha="${p.id}">
+        return `<tr class="click ${marcadas.has(p.id) ? "marcada" : ""}" data-ficha="${p.id}">
+          <td class="chk"><input type="checkbox" data-sel="${p.id}" ${marcadas.has(p.id) ? "checked" : ""} aria-label="Selecionar ${U.esc(p.nome)}"></td>
           <td class="muted mono small">${U.esc(p.ref || "")}</td>
           <td><b style="font-weight:500">${U.esc(p.nome)}</b>${p.ativo === false ? ' <span class="badge badge--bad">inativa</span>' : ""}<div class="muted small">${U.esc(p.categoria || "")}</div></td>
           <td class="small">${U.esc(cores.slice(0, 4).join(", "))}${cores.length > 4 ? ` +${cores.length - 4}` : ""}</td>
@@ -463,10 +506,61 @@
           <td class="num"><b>${e}</b>${zer && e > 0 ? ` <span class="badge badge--bad" title="variações esgotadas">${zer} esg.</span>` : ""}${baixo ? ` <span class="badge badge--warn" title="variações com estoque baixo">${baixo} baixo</span>` : ""}</td>
           <td class="right nowrap"><button class="btn btn--sm" data-etq="${p.id}" title="Imprimir etiquetas">${U.icon("tag")}</button>
             <button class="btn btn--sm" data-entrada="${p.id}" title="Entrada">${U.icon("in")}</button>
-            <button class="btn btn--sm" data-editar="${p.id}" title="Editar">${U.icon("edit")}</button></td></tr>`;
-      }).join("")}</tbody><tfoot><tr><td></td><td>${lista.length} peça(s)</td><td colspan="3"></td><td class="num">${tot}</td><td></td></tr></tfoot></table>`
+            <button class="btn btn--sm" data-editar="${p.id}" title="Editar">${U.icon("edit")}</button>
+            <button class="btn btn--sm btn--danger" data-excluir="${p.id}" title="Excluir peça">${U.icon("trash")}</button></td></tr>`;
+      }).join("")}</tbody><tfoot><tr><td></td><td></td><td>${lista.length} peça(s)</td><td colspan="3"></td><td class="num">${tot}</td><td></td></tr></tfoot></table>`
       : `<div class="empty"><b>${DB.count("produtos") ? "Nenhuma peça com esse filtro" : "Nenhuma peça cadastrada ainda"}</b>
         ${DB.count("produtos") ? "" : `Clique em <b>Nova peça</b> ou <a href="#/config">importe o catálogo 2026</a>.`}</div>`;
+    desenharBulk(el);
+  }
+
+  function desenharBulk(el) {
+    const box = U.$("#bulk", el);
+    if (!box) return;
+    if (!marcadas.size) { box.innerHTML = ""; box.hidden = true; return; }
+    const ps = [...marcadas].map((id) => Loja.produto(id)).filter(Boolean);
+    const algumaInativa = ps.some((p) => p.ativo === false), algumaAtiva = ps.some((p) => p.ativo !== false);
+    box.hidden = false;
+    box.innerHTML = `<b>${marcadas.size} selecionada(s)</b>
+      <button class="btn btn--sm" data-bulk="etq">${U.icon("tag")} Etiquetas</button>
+      ${algumaAtiva ? `<button class="btn btn--sm" data-bulk="desativar" title="Some do Vender, mas continua no cadastro">Desativar</button>` : ""}
+      ${algumaInativa ? `<button class="btn btn--sm" data-bulk="ativar">Ativar</button>` : ""}
+      <button class="btn btn--sm btn--danger" data-bulk="excluir">${U.icon("trash")} Excluir</button>
+      <span class="spacer"></span><button class="btn btn--sm" data-bulk="limpar">Limpar seleção</button>`;
+  }
+
+  function desenharLixeira(el) {
+    const lista = Loja.lixeira();
+    for (const id of [...marcadasLix]) if (!lista.some((p) => p.id === id)) marcadasLix.delete(id);
+    const todas = lista.length && lista.every((p) => marcadasLix.has(p.id));
+    U.$("#listaLix", el).innerHTML = lista.length ? `
+      <div class="card__body row" style="border-bottom:1px solid var(--line)">
+        <span class="muted small grow">Peças excluídas ficam aqui até você apagar de vez. Restaurar devolve a peça com o estoque que ela tinha.</span>
+        ${marcadasLix.size ? `<button class="btn btn--sm" data-lix="restaurar">${U.icon("history")} Restaurar ${marcadasLix.size}</button>
+          <button class="btn btn--sm btn--danger" data-lix="apagar">${U.icon("trash")} Apagar ${marcadasLix.size} de vez</button>`
+          : `<button class="btn btn--sm btn--danger" data-lix="esvaziar">${U.icon("trash")} Esvaziar lixeira</button>`}
+      </div>
+      <table class="t"><thead><tr><th class="chk"><input type="checkbox" id="selTodasLix" ${todas ? "checked" : ""}></th><th>Ref.</th><th>Peça</th><th>Excluída em</th><th class="num">Estoque que tinha</th><th></th></tr></thead><tbody>
+      ${lista.map((p) => `<tr class="${marcadasLix.has(p.id) ? "marcada" : ""}">
+        <td class="chk"><input type="checkbox" data-sellix="${p.id}" ${marcadasLix.has(p.id) ? "checked" : ""}></td>
+        <td class="muted mono small">${U.esc(p.ref || "")}</td>
+        <td><b style="font-weight:500">${U.esc(p.nome)}</b><div class="muted small">${U.esc(p.categoria || "")}</div></td>
+        <td class="nowrap">${U.fmtDateTime(p.excluidoEm)}</td>
+        <td class="num">${Loja.estoqueTotal(p)}</td>
+        <td class="right nowrap"><button class="btn btn--sm" data-restaurar="${p.id}">${U.icon("history")} Restaurar</button>
+          <button class="btn btn--sm btn--danger" data-apagar="${p.id}" title="Apagar definitivamente">${U.icon("trash")}</button></td></tr>`).join("")}
+      </tbody></table>`
+      : `<div class="empty"><b>A lixeira está vazia</b>As peças excluídas aparecem aqui e podem ser restauradas.</div>`;
+  }
+
+  function exportarEstoque() {
+    const rows = [["Ref", "Peça", "Categoria", "Cor", "Tamanho", "Código de barras", "Cód. fornecedor", "Estoque", "Mínimo", "Preço", "Custo", "Valor em estoque (venda)", "Valor em estoque (custo)", "Situação"]];
+    for (const p of Loja.produtos({ inativos: true })) for (const v of Loja.variantesOrdenadas(p)) {
+      const e = v.estoque || 0, preco = Loja.precoVar(p, v), custo = Loja.custoVar(p, v);
+      rows.push([p.ref || "", p.nome, p.categoria || "", v.cor || "", v.tamanho || "", v.codigo || "", v.codigoFornecedor || "", e, Loja.minimo(p, v),
+        preco, custo, U.round2(Math.max(0, e) * preco), U.round2(Math.max(0, e) * custo), p.ativo === false ? "inativa" : "ativa"]);
+    }
+    U.download(`estoque-${U.dayKey(new Date())}.csv`, U.csv(rows), "text/csv;charset=utf-8");
   }
 
   function desenharMovs(el) {
@@ -487,11 +581,13 @@
       const cats = [...new Set(DB.all("produtos").map((p) => p.categoria).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
       const ve = Loja.valorEstoque();
       el.innerHTML = `${App.head("Produtos e estoque", `${ve.pecas} peças em estoque · ${U.money(ve.venda)} em preço de venda${ve.custo ? ` · ${U.money(ve.custo)} de custo` : ""}`,
-        `<button class="btn" id="bAjuste">${U.icon("swap")} Inventário</button>
+        `<button class="btn" id="bCsv" title="Planilha com todas as cores e tamanhos">${U.icon("down")} Exportar estoque</button>
+         <button class="btn" id="bAjuste">${U.icon("swap")} Inventário</button>
          <button class="btn" id="bSaida">${U.icon("up")} Saída</button>
          <button class="btn" id="bEntrada">${U.icon("in")} Entrada de mercadoria</button>
          <button class="btn btn--primary" id="bNova">${U.icon("plus")} Nova peça</button>`)}
-        <div class="tabs"><button data-aba="produtos" class="${filtro.aba === "produtos" ? "on" : ""}">Peças</button><button data-aba="movs" class="${filtro.aba === "movs" ? "on" : ""}">Histórico de movimentações</button></div>
+        <div class="tabs"><button data-aba="produtos" class="${filtro.aba === "produtos" ? "on" : ""}">Peças</button><button data-aba="movs" class="${filtro.aba === "movs" ? "on" : ""}">Histórico de movimentações</button>
+          <button data-aba="lixeira" class="${filtro.aba === "lixeira" ? "on" : ""}">${U.icon("trash")} Lixeira${Loja.lixeira().length ? ` <span class="count">${Loja.lixeira().length}</span>` : ""}</button></div>
         <div ${filtro.aba !== "produtos" ? "hidden" : ""} id="abaProd">
           <div class="row mb">
             <div class="search grow" style="max-width:420px"><span>${U.icon("search")}</span><input class="input" id="fQ" placeholder="Buscar por nome, cor, ref. ou código" value="${U.esc(filtro.q)}"></div>
@@ -500,8 +596,10 @@
               ${[["", "Todas"], ["com", "Com estoque"], ["baixo", "Estoque baixo/esgotado"], ["zerado", "Sem estoque"], ["semPreco", "Sem preço"]].map(([v, n]) => `<option value="${v}" ${filtro.situacao === v ? "selected" : ""}>${n}</option>`).join("")}</select>
             <label class="check"><input type="checkbox" id="fIn" ${filtro.inativos ? "checked" : ""}> Mostrar inativas</label>
           </div>
+          <div class="bulk" id="bulk" hidden></div>
           <div class="card table-wrap" id="listaProd"></div>
         </div>
+        <div ${filtro.aba !== "lixeira" ? "hidden" : ""} id="abaLix"><div class="card table-wrap" id="listaLix"></div></div>
         <div ${filtro.aba !== "movs" ? "hidden" : ""} id="abaMov">
           <div class="row mb">
             <div class="search grow" style="max-width:420px"><span>${U.icon("search")}</span><input class="input" id="mQ" placeholder="Buscar peça ou observação" value="${U.esc(filtro.movQ)}"></div>
@@ -510,7 +608,7 @@
           <div class="card table-wrap" id="listaMov"></div>
         </div>`;
 
-      const redesenhar = () => (filtro.aba === "produtos" ? desenharLista(el) : desenharMovs(el));
+      const redesenhar = () => (filtro.aba === "produtos" ? desenharLista(el) : filtro.aba === "lixeira" ? desenharLixeira(el) : desenharMovs(el));
       U.on(el, "click", "[data-aba]", (e, t) => { filtro.aba = t.dataset.aba; App.rerender(); });
       U.$("#fQ", el).addEventListener("input", U.debounce((e) => { filtro.q = e.target.value; desenharLista(el); }, 150));
       U.$("#fCat", el).addEventListener("change", (e) => { filtro.cat = e.target.value; desenharLista(el); });
@@ -529,7 +627,43 @@
         App.Etiquetas.adicionar(p.variantes.map((v) => ({ varianteId: v.id, qtd: Math.max(1, v.estoque || 0) })));
         App.ir("etiquetas");
       });
-      U.on(el, "click", "[data-ficha]", (e, t) => { if (!e.target.closest("button")) ficha(t.dataset.ficha); });
+      U.on(el, "click", "[data-ficha]", (e, t) => { if (!e.target.closest("button, input, .chk")) ficha(t.dataset.ficha); });
+      U.$("#bCsv", el).addEventListener("click", exportarEstoque);
+      U.on(el, "click", "[data-excluir]", (e, t) => { e.stopPropagation(); excluirPecas([t.dataset.excluir]); });
+      // seleção
+      el.addEventListener("change", (e) => {
+        const t = e.target;
+        if (t.dataset.sel) { t.checked ? marcadas.add(t.dataset.sel) : marcadas.delete(t.dataset.sel); t.closest("tr").classList.toggle("marcada", t.checked); desenharBulk(el);
+          const todas = U.$("#selTodas", el); if (todas) todas.checked = U.$$("[data-sel]", el).every((c) => c.checked); }
+        else if (t.id === "selTodas") { U.$$("[data-sel]", el).forEach((c) => (t.checked ? marcadas.add(c.dataset.sel) : marcadas.delete(c.dataset.sel))); desenharLista(el); }
+        else if (t.dataset.sellix) { t.checked ? marcadasLix.add(t.dataset.sellix) : marcadasLix.delete(t.dataset.sellix); desenharLixeira(el); }
+        else if (t.id === "selTodasLix") { Loja.lixeira().forEach((p) => (t.checked ? marcadasLix.add(p.id) : marcadasLix.delete(p.id))); desenharLixeira(el); }
+      });
+      U.on(el, "click", "td.chk", (e, t) => { if (e.target === t) { const c = U.$("input", t); c.click(); } }); // clicar na célula marca também
+      U.on(el, "click", "[data-bulk]", async (e, t) => {
+        const ids = [...marcadas];
+        const a = t.dataset.bulk;
+        if (a === "limpar") { marcadas.clear(); desenharLista(el); }
+        else if (a === "excluir") excluirPecas(ids);
+        else if (a === "etq") {
+          App.Etiquetas.adicionar(ids.flatMap((id) => Loja.produto(id).variantes.map((v) => ({ varianteId: v.id, qtd: Math.max(1, v.estoque || 0) }))));
+          marcadas.clear(); App.ir("etiquetas");
+        } else if (a === "desativar" || a === "ativar") {
+          const ps = ids.map((id) => Loja.produto(id));
+          ps.forEach((p) => (p.ativo = a === "ativar"));
+          await DB.batch(ps.map((p) => ({ c: "produtos", put: p })));
+          U.toast(`${ps.length} peça(s) ${a === "ativar" ? "ativada(s)" : "desativada(s) — não aparecem mais no Vender"}.`, "ok");
+          desenharLista(el);
+        }
+      });
+      U.on(el, "click", "[data-restaurar]", (e, t) => restaurarPecas([t.dataset.restaurar]));
+      U.on(el, "click", "[data-apagar]", (e, t) => apagarDeVez([t.dataset.apagar]));
+      U.on(el, "click", "[data-lix]", (e, t) => {
+        const a = t.dataset.lix;
+        if (a === "restaurar") restaurarPecas([...marcadasLix]);
+        else if (a === "apagar") apagarDeVez([...marcadasLix]);
+        else if (a === "esvaziar") apagarDeVez(Loja.lixeira().map((p) => p.id));
+      });
       redesenhar();
       if (abrirId) { history.replaceState(null, "", "#/estoque"); ficha(abrirId); }
     },

@@ -25,9 +25,30 @@
     const cx = Loja.caixaAberto();
     const dias = Loja.diasSemBackup();
     U.$("#sidebarFoot").innerHTML = `
-      <div>${cx ? `<span class="dot dot--ok"></span>Caixa <b>aberto</b> desde ${U.fmtTime(cx.abertura)}` : `<span class="dot dot--off"></span>Caixa fechado`}</div>
-      <div style="margin-top:6px">${dias === Infinity ? "Nenhum backup feito ainda" : dias === 0 ? "Backup feito hoje" : `Último backup há ${dias} dia${dias > 1 ? "s" : ""}`}</div>`;
+      <div>${cx ? `<span class="dot dot--ok"></span>Caixa <b>aberto</b> desde ${Loja.caixaEsquecido() ? `<b style="color:#f3c7d6">${U.fmtDateTime(cx.abertura)}</b>` : U.fmtTime(cx.abertura)}` : `<span class="dot dot--off"></span>Caixa fechado`}</div>
+      <div style="margin-top:6px">${dias === Infinity ? "Nenhum backup feito ainda" : dias === 0 ? "Backup feito hoje" : `Último backup há ${dias} dia${dias > 1 ? "s" : ""}`}</div>
+      <div id="estadoPasta"></div>`;
+    // backup automático na pasta: avisa quando o navegador pede permissão de novo (acontece ao reabrir)
+    Loja.permissaoPasta().then((p) => {
+      const box = U.$("#estadoPasta");
+      if (!box || !p) return;
+      box.innerHTML = p === "granted" ? `<div style="margin-top:6px"><span class="dot dot--ok"></span>Backup automático ligado</div>`
+        : `<button class="linkbtn" id="liberarPasta" style="margin-top:6px;color:#f3c7d6">⚠️ Backup automático pausado — clique para liberar</button>`;
+      const b = U.$("#liberarPasta");
+      if (b) b.addEventListener("click", async () => {
+        try { if (await Loja.salvarNaPasta({ pedir: true })) U.toast("Backup automático liberado.", "ok"); } catch (e) { U.toast("Não foi possível usar a pasta: " + e.message, "bad"); }
+        rodape();
+      });
+    });
   }
+
+  // Grava o backup na pasta alguns segundos depois de cada mudança (venda, entrada, cadastro…)
+  let timerBackup = null;
+  const agendarBackup = (colecao) => {
+    if (colecao === "config" || colecao === "log" || !Loja.pastaBackup()) return;
+    clearTimeout(timerBackup);
+    timerBackup = setTimeout(() => Loja.salvarNaPasta().catch((e) => console.warn("backup automático:", e)), 8000);
+  };
 
   App.ir = (rota) => { location.hash = "#/" + rota; };
 
@@ -48,12 +69,58 @@
   }
   App.rerender = render;
 
+  /**
+   * Pede a senha de gerente antes de uma ação sensível (se houver senha cadastrada).
+   * Depois de digitar certo, não pede de novo por 3 minutos.
+   */
+  let autorizadoAte = 0;
+  App.autorizar = async (acao) => {
+    if (!Loja.temSenha() || Date.now() < autorizadoAte) return true;
+    const pin = await U.prompt(`Senha de gerente para <b>${U.esc(acao)}</b>`, { title: "Senha de gerente", type: "password", ok: "Liberar" });
+    if (pin == null) return false;
+    if (await Loja.conferirSenha(pin)) { autorizadoAte = Date.now() + 3 * 60 * 1000; return true; }
+    U.toast("Senha incorreta.", "bad");
+    return false;
+  };
+
   /** Cabeçalho padrão de página */
   App.head = (titulo, sub = "", acoes = "") =>
     `<div class="page-head"><div><h1>${titulo}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="actions">${acoes}</div></div>`;
 
+  /**
+   * Só uma aba do sistema pode ficar aberta: duas abas ao mesmo tempo guardariam dados por cima uma da outra.
+   * Resolve quando esta aba pode usar o sistema.
+   */
+  function travaUmaAba() {
+    if (!navigator.locks) return Promise.resolve();
+    return new Promise((pronto) => {
+      const pegar = (roubar) => navigator.locks.request("mova-sistema-aba", roubar ? { steal: true } : { ifAvailable: true }, (lock) => {
+        if (!lock) { // outra aba está usando
+          U.$("#main").innerHTML = `<div class="card" style="max-width:560px;margin:40px auto"><div class="card__body stack">
+            <div class="alert alert--warn">${U.icon("alert")}<div><b>O sistema já está aberto em outra aba ou janela.</b><br>
+              Use só uma de cada vez — duas abertas ao mesmo tempo podem apagar vendas uma da outra.</div></div>
+            <p class="muted" style="margin:0">Feche esta aba e volte para a outra. Se a outra foi fechada ou travou, clique abaixo.</p>
+            <div><button class="btn btn--primary" id="usarAqui">Usar nesta aba</button></div></div></div>`;
+          U.$("#usarAqui").addEventListener("click", () => { sessionStorage.setItem("mova-roubar", "1"); location.reload(); });
+          return;
+        }
+        pronto();
+        return new Promise(() => {}); // segura a trava enquanto a aba estiver aberta
+      }).catch(() => {
+        // outra aba pediu para usar: esta para de gravar
+        document.body.innerHTML = `<div class="card" style="max-width:560px;margin:60px auto"><div class="card__body stack">
+          <div class="alert alert--info"><b>O sistema foi aberto em outra aba.</b> Esta aba foi desligada para não misturar os dados.</div>
+          <div><button class="btn" onclick="location.reload()">Usar nesta aba de novo</button></div></div></div>`;
+      });
+      const roubar = sessionStorage.getItem("mova-roubar") === "1";
+      sessionStorage.removeItem("mova-roubar");
+      pegar(roubar);
+    });
+  }
+
   async function iniciar() {
     montarMenu();
+    await travaUmaAba();
     try {
       await DB.init();
     } catch (e) {
@@ -62,6 +129,7 @@
       return;
     }
     DB.onChange(U.debounce(rodape, 100));
+    DB.onChange(agendarBackup);
     window.addEventListener("hashchange", render);
     document.addEventListener("keydown", (e) => {
       if (e.key === "F9") { e.preventDefault(); App.ir("vender"); }

@@ -47,8 +47,11 @@
   L.salvarCfg = (parcial) => DB.setCfg("geral", { ...DB.cfg("geral", {}), ...parcial });
 
   // ---------------- Produtos e variantes ----------------
+  /** Peças cadastradas (sem as que estão na lixeira) */
   L.produtos = ({ inativos = false } = {}) =>
-    DB.all("produtos").filter((p) => inativos || p.ativo !== false).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    DB.all("produtos").filter((p) => !p.excluidoEm && (inativos || p.ativo !== false)).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  /** Peças na lixeira, as excluídas mais recentemente primeiro */
+  L.lixeira = () => DB.all("produtos").filter((p) => p.excluidoEm).sort((a, b) => b.excluidoEm.localeCompare(a.excluidoEm));
   L.produto = (id) => DB.get("produtos", id);
 
   const ORD_TAM = ["RN", "PP", "P", "M", "G", "GG", "XG", "XGG", "EG", "EGG", "G1", "G2", "G3", "U", "ÚNICO"];
@@ -86,10 +89,11 @@
     return null;
   };
   /** Acha {p, v} pelo código de barras / código da variante */
-  L.porCodigo = (cod) => {
+  L.porCodigo = (cod, { lixeira = false } = {}) => {
     cod = String(cod || "").trim().toUpperCase();
     if (!cod) return null;
     for (const p of DB.all("produtos")) {
+      if (p.excluidoEm && !lixeira) continue;
       const v = (p.variantes || []).find((x) => String(x.codigo || "").toUpperCase() === cod || String(x.codigoFornecedor || "").toUpperCase() === cod);
       if (v) return { p, v };
     }
@@ -107,6 +111,53 @@
 
   L.buscarProdutos = (q, { inativos = false } = {}) => L.produtos({ inativos }).filter((p) =>
     U.match(q, p.nome, p.ref, p.categoria, (p.variantes || []).map((v) => `${v.cor} ${v.codigo} ${v.codigoFornecedor || ""}`).join(" ")));
+
+  /** Manda peças para a lixeira (somem do estoque, do Vender e das buscas; o histórico continua) */
+  L.excluirProdutos = async (ids) => {
+    const data = U.now();
+    const ps = ids.map((id) => DB.get("produtos", id)).filter((p) => p && !p.excluidoEm);
+    ps.forEach((p) => { p.excluidoEm = data; });
+    await DB.batch(ps.map((p) => ({ c: "produtos", put: p })));
+    ps.forEach((p) => L.log("peca_excluida", `${p.nome} (${p.ref || "sem ref."}) foi para a lixeira com ${L.estoqueTotal(p)} un. em estoque`));
+    return ps.length;
+  };
+  L.restaurarProdutos = async (ids) => {
+    const ps = ids.map((id) => DB.get("produtos", id)).filter((p) => p && p.excluidoEm);
+    ps.forEach((p) => { delete p.excluidoEm; });
+    await DB.batch(ps.map((p) => ({ c: "produtos", put: p })));
+    ps.forEach((p) => L.log("peca_restaurada", `${p.nome} voltou da lixeira`));
+    return ps.length;
+  };
+  /** Apaga de vez (só peças que já estão na lixeira). Vendas e movimentações antigas guardam nome, cor e tamanho. */
+  L.apagarDeVez = async (ids) => {
+    const ps = ids.map((id) => DB.get("produtos", id)).filter((p) => p && p.excluidoEm);
+    await DB.batch(ps.map((p) => ({ c: "produtos", del: p.id })));
+    ps.forEach((p) => L.log("peca_apagada", `${p.nome} (${p.ref || "sem ref."}) foi apagada definitivamente`));
+    return ps.length;
+  };
+
+  // ---------------- Registro de atividades (auditoria) ----------------
+  L.ACOES = {
+    peca_excluida: "Peça para a lixeira", peca_restaurada: "Peça restaurada", peca_apagada: "Peça apagada de vez",
+    venda_cancelada: "Venda cancelada", estoque: "Estoque alterado", caixa_aberto: "Caixa aberto", caixa_fechado: "Caixa fechado",
+    sangria: "Sangria", suprimento: "Suprimento", estorno: "Estorno no caixa", preco_alterado: "Preço alterado na venda",
+    desconto: "Desconto na venda", senha: "Senha de gerente", backup_restaurado: "Backup restaurado", dados_apagados: "Dados apagados",
+    fiado_recebido: "Fiado recebido",
+  };
+  L.log = (acao, detalhe) => DB.put("log", { id: U.uid(), data: U.now(), acao, detalhe: String(detalhe || "") }).catch(() => {});
+  L.atividades = () => DB.all("log").sort((a, b) => b.data.localeCompare(a.data));
+
+  // ---------------- Senha de gerente ----------------
+  const hashSenha = async (pin) => {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("mova-sistema:" + pin));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  };
+  L.temSenha = () => !!DB.cfg("geral", {}).senhaHash;
+  L.conferirSenha = async (pin) => (await hashSenha(String(pin || ""))) === DB.cfg("geral", {}).senhaHash;
+  L.definirSenha = async (pin) => {
+    await L.salvarCfg({ senhaHash: pin ? await hashSenha(String(pin)) : null });
+    L.log("senha", pin ? "Senha de gerente definida/alterada" : "Senha de gerente removida");
+  };
 
   // ---------------- Estoque ----------------
   L.TIPOS_MOV = {
@@ -143,7 +194,12 @@
     alterados.forEach((p) => { p.atualizadoEm = data; ops.unshift({ c: "produtos", put: p }); });
     return ops;
   };
-  L.movimentar = (itens, opts) => DB.batch(L.opsMovimento(itens, opts));
+  L.movimentar = async (itens, opts) => {
+    await DB.batch(L.opsMovimento(itens, opts));
+    // ajustes e saídas manuais ficam no registro de atividades
+    const manuais = itens.filter((i) => ["ajuste", "saida"].includes(i.tipo));
+    if (manuais.length) L.log("estoque", `${manuais[0].tipo === "saida" ? "Saída" : "Ajuste"} de ${manuais.length} variação(ões), ${manuais.reduce((s, i) => s + i.qtd, 0) > 0 ? "+" : ""}${manuais.reduce((s, i) => s + i.qtd, 0)} peça(s)${manuais[0].obs ? ` — ${manuais[0].obs}` : ""}`);
+  };
 
   L.estoqueBaixo = () => {
     // Só avisa de peças que já tiveram estoque alguma vez (evita lista cheia de itens recém-cadastrados zerados)
@@ -172,13 +228,20 @@
     if (L.caixaAberto()) throw new Error("Já existe um caixa aberto.");
     const cx = { id: U.uid(), numero: DB.seq("caixa"), abertura: U.now(), fundo: U.round2(fundo), fechamento: null, movimentos: [], obs };
     await DB.put("caixas", cx);
+    L.log("caixa_aberto", `Caixa nº ${cx.numero} aberto com ${U.money(cx.fundo)} de troco`);
     return cx;
+  };
+  /** Caixa aberto num dia anterior (esqueceram de fechar) */
+  L.caixaEsquecido = () => {
+    const cx = L.caixaAberto();
+    return cx && U.dayKey(cx.abertura) !== U.dayKey(new Date()) ? cx : null;
   };
   L.movCaixa = async (tipo, valor, obs) => {
     const cx = L.caixaAberto();
     if (!cx) throw new Error("Abra o caixa primeiro.");
     cx.movimentos.push({ id: U.uid(), data: U.now(), tipo, valor: U.round2(valor), obs: obs || "" });
     await DB.put("caixas", cx);
+    L.log(tipo, `${U.money(valor)} no caixa nº ${cx.numero}${obs ? ` — ${obs}` : ""}`);
   };
   /** Resumo de um caixa: totais por forma, vendas, sangrias, dinheiro esperado na gaveta */
   L.resumoCaixa = (cx) => {
@@ -197,7 +260,7 @@
     const recebPorForma = {};
     receb.forEach((r) => (recebPorForma[r.forma] = (recebPorForma[r.forma] || 0) + r.valor));
     const suprimentos = cx.movimentos.filter((m) => m.tipo === "suprimento").reduce((s, m) => s + m.valor, 0);
-    const sangrias = cx.movimentos.filter((m) => m.tipo === "sangria").reduce((s, m) => s + m.valor, 0);
+    const sangrias = cx.movimentos.filter((m) => m.tipo === "sangria" || m.tipo === "estorno").reduce((s, m) => s + m.valor, 0);
     const dinheiroVendas = (porForma.dinheiro || 0) - troco;
     const esperadoDinheiro = U.round2(cx.fundo + dinheiroVendas + (recebPorForma.dinheiro || 0) + suprimentos - sangrias);
     return {
@@ -217,6 +280,7 @@
     cx.totalVendas = r.total;
     cx.obsFechamento = obs || "";
     await DB.put("caixas", cx);
+    L.log("caixa_fechado", `Caixa nº ${cx.numero}: vendido ${U.money(r.total)}, esperado ${U.money(r.esperadoDinheiro)}, contado ${U.money(cx.contado)} (diferença ${U.money(cx.diferenca)})`);
     return cx;
   };
 
@@ -228,6 +292,12 @@
     const cx = L.caixaAberto();
     if (!cx) throw new Error("Abra o caixa antes de vender.");
     const data = U.now();
+    for (const it of dados.itens) {
+      const a = L.variante(it.varianteId);
+      if (!a) throw new Error("Há uma peça que foi apagada do cadastro. Tire-a da venda.");
+      if (a.p.excluidoEm) throw new Error(`${a.p.nome} está na lixeira. Restaure a peça ou tire-a da venda.`);
+      if (!(U.round2(it.preco) > 0)) throw new Error(`${a.p.nome} (${L.descVar(a.v)}) está sem preço. Clique no valor no carrinho para informar.`);
+    }
     const itens = dados.itens.map((it) => {
       const { p, v } = L.variante(it.varianteId);
       return {
@@ -258,6 +328,9 @@
       obs: `Venda nº ${venda.numero}`, vendaId: venda.id,
     }));
     await DB.batch([{ c: "vendas", put: venda }, ...L.opsMovimento(movs, { data })]);
+    for (const it of itens) if (it.precoOriginal && it.preco !== it.precoOriginal)
+      L.log("preco_alterado", `Venda nº ${venda.numero}: ${it.nome} ${[it.cor, it.tamanho].filter(Boolean).join(" ")} de ${U.money(it.precoOriginal)} por ${U.money(it.preco)}`);
+    if (desconto) L.log("desconto", `Venda nº ${venda.numero}: desconto de ${U.money(desconto)} (${U.pct((desconto / (subtotal || 1)) * 100)})`);
     return venda;
   };
   L.cancelarVenda = async (id, motivo) => {
@@ -269,7 +342,19 @@
     const movs = v.itens.filter((it) => L.variante(it.varianteId)).map((it) => ({
       varianteId: it.varianteId, qtd: it.qtd, tipo: "cancelamento", obs: `Cancelamento da venda nº ${v.numero}`, vendaId: v.id,
     }));
-    await DB.batch([{ c: "vendas", put: v }, ...L.opsMovimento(movs)]);
+    // Venda de um caixa que já foi fechado: o dinheiro devolvido sai do caixa de hoje
+    const ops = [{ c: "vendas", put: v }, ...L.opsMovimento(movs)];
+    const cxAtual = L.caixaAberto();
+    const dinheiro = U.round2(v.pagamentos.filter((p) => p.forma === "dinheiro").reduce((s, p) => s + p.valor, 0) - (v.troco || 0));
+    let estorno = null;
+    if (v.caixaId !== (cxAtual && cxAtual.id) && dinheiro !== 0 && cxAtual) {
+      estorno = { id: U.uid(), data: U.now(), tipo: dinheiro > 0 ? "estorno" : "suprimento", valor: Math.abs(dinheiro), obs: `Cancelamento da venda nº ${v.numero}` };
+      cxAtual.movimentos.push(estorno);
+      ops.push({ c: "caixas", put: cxAtual });
+    }
+    await DB.batch(ops);
+    L.log("venda_cancelada", `Venda nº ${v.numero} (${U.money(v.total)}) cancelada${motivo ? ` — ${motivo}` : ""}${estorno ? `; ${U.money(estorno.valor)} em dinheiro lançado no caixa de hoje` : ""}`);
+    return { estorno, semCaixa: v.caixaId !== (cxAtual && cxAtual.id) && dinheiro !== 0 && !cxAtual, dinheiro };
   };
   L.vendas = () => DB.all("vendas").sort((a, b) => b.data.localeCompare(a.data));
   L.vendasPeriodo = (ini, fim, { canceladas = false } = {}) => {
@@ -308,6 +393,7 @@
     const cx = L.caixaAberto();
     const r = { id: U.uid(), data: U.now(), clienteId, valor: U.round2(valor), forma, caixaId: cx ? cx.id : null };
     await DB.put("recebimentos", r);
+    L.log("fiado_recebido", `${L.nomeCliente(clienteId)}: ${U.money(r.valor)} em ${L.forma(forma).curto}`);
     return r;
   };
   L.comprasCliente = (clienteId) => L.vendas().filter((v) => v.clienteId === clienteId);
@@ -364,10 +450,54 @@
     if (!ult) return DB.count("vendas") || DB.count("produtos") ? Infinity : 0;
     return Math.floor((Date.now() - new Date(ult).getTime()) / 86400000);
   };
-  L.baixarBackup = () => {
+  /** Baixa o backup como arquivo (vai para a pasta Downloads) */
+  L.downloadBackup = () => {
     const d = new Date();
     U.download(`backup-mova-${U.dayKey(d)}-${U.pad(d.getHours())}h${U.pad(d.getMinutes())}.json`, JSON.stringify(DB.exportar()));
     DB.setCfg("ultimoBackup", U.now());
+  };
+
+  // ---- Backup automático numa pasta do computador (ex.: pasta do Google Drive) ----
+  L.podePasta = () => typeof window.showDirectoryPicker === "function";
+  L.pastaBackup = () => DB.cfg("local:pastaBackup", null);
+  L.escolherPastaBackup = async () => {
+    const h = await window.showDirectoryPicker({ id: "mova-backup", mode: "readwrite" });
+    await DB.setCfg("local:pastaBackup", h);
+    await L.salvarNaPasta({ pedir: true });
+    return h;
+  };
+  L.pararPastaBackup = () => DB.setCfg("local:pastaBackup", null);
+  /** "granted" | "prompt" | "denied" | null (sem pasta) */
+  L.permissaoPasta = async () => {
+    const h = L.pastaBackup();
+    if (!h) return null;
+    try { return await h.queryPermission({ mode: "readwrite" }); } catch { return "denied"; }
+  };
+  /** Grava o backup do dia na pasta (um arquivo por dia, atualizado a cada mudança). pedir: pode abrir o pedido de permissão (precisa de clique). */
+  L.salvarNaPasta = async ({ pedir = false } = {}) => {
+    const h = L.pastaBackup();
+    if (!h) return null;
+    let perm = await h.queryPermission({ mode: "readwrite" });
+    if (perm !== "granted" && pedir) perm = await h.requestPermission({ mode: "readwrite" });
+    if (perm !== "granted") return null;
+    const nome = `backup-mova-${U.dayKey(new Date())}.json`;
+    const fh = await h.getFileHandle(nome, { create: true });
+    const w = await fh.createWritable();
+    await w.write(JSON.stringify(DB.exportar()));
+    await w.close();
+    await DB.setCfg("ultimoBackup", U.now());
+    return nome;
+  };
+  /** Backup pelo botão: na pasta escolhida (se tiver) ou baixando o arquivo */
+  L.baixarBackup = async () => {
+    if (L.pastaBackup()) {
+      try {
+        const nome = await L.salvarNaPasta({ pedir: true });
+        if (nome) { U.toast(`Backup salvo na pasta "${L.pastaBackup().name}" (${nome}).`, "ok"); return; }
+      } catch (e) { console.warn(e); }
+      U.toast("Não consegui gravar na pasta de backup — baixando o arquivo.", "warn");
+    }
+    L.downloadBackup();
   };
 
   window.Loja = L;

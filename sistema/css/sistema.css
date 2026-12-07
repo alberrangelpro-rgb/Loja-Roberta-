@@ -199,8 +199,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .badge--info { background: var(--info-bg); color: var(--info); }
 .badge--dark { background: var(--plum-900); color: #fff; }
 
-.alert { padding: 12px 16px; border-radius: 8px; font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
-.alert > svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+/* bloco comum (texto com <b> e links corre normal); o ícone fica à esquerda */
+.alert { padding: 12px 16px; border-radius: 8px; font-size: 14px; display: block; line-height: 1.5; }
+.alert::after { content: ""; display: table; clear: both; }
+.alert > svg { width: 18px; height: 18px; float: left; margin: 1px 10px 0 0; }
+.alert > div { overflow: hidden; }
 .alert--warn { background: var(--warn-bg); color: #6b4a0c; }
 .alert--info { background: var(--info-bg); color: #2b4566; }
 .alert--bad { background: var(--bad-bg); color: #7d2330; }
@@ -362,3 +365,21 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .cart { position: static; max-height: none; }
   .form-grid, .form-grid-3, .form-grid-4, .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* Aviso com ação (ex.: Desfazer) */
+.toast__acao { margin-left: 10px; background: rgba(255,255,255,.18); color: inherit; border: 1px solid rgba(255,255,255,.45); border-radius: 6px; padding: 3px 10px; font: inherit; font-weight: 600; cursor: pointer; }
+.toast__acao:hover { background: rgba(255,255,255,.3); }
+
+/* Seleção em massa na lista de peças */
+.t td.chk, .t th.chk { width: 34px; padding-right: 0; }
+.t td.chk input, .t th.chk input { width: 17px; height: 17px; accent-color: var(--mauve); cursor: pointer; vertical-align: middle; }
+.t tr.marcada td { background: #f7eff3; }
+.bulk { position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 12px;
+  background: var(--plum-900); color: #fff; border-radius: 12px; box-shadow: 0 8px 24px rgba(43,32,38,.25); }
+.bulk .btn { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.3); color: #fff; }
+.bulk .btn:hover { background: rgba(255,255,255,.22); color: #fff; }
+.bulk .btn--danger { background: #b4415a; border-color: #b4415a; }
+.bulk .btn--danger:hover { background: #c94f69; }
+.bulk b { font-weight: 600; margin-right: 6px; }
+.tabs button svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 3px; }
+.tabs .count { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: #e9dbe3; color: var(--plum-900); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }

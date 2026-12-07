@@ -60,6 +60,8 @@
     if (m) { mult = +m[1]; q = m[2].trim(); }
     const porCod = Loja.porCodigo(q);
     if (porCod) { adicionar(porCod.v.id, mult); return true; }
+    const naLixeira = Loja.porCodigo(q, { lixeira: true });
+    if (naLixeira) { U.toast(`${naLixeira.p.nome} está na lixeira. Restaure em Produtos e estoque → Lixeira para vender.`, "bad"); return false; }
     const res = Loja.buscarProdutos(q);
     if (res.length === 1 && res[0].variantes.length === 1) { adicionar(res[0].variantes[0].id, mult); return true; }
     if (!res.length) U.toast(`Nada encontrado para "${q}".`, "bad");
@@ -99,11 +101,11 @@
       </div>
       <div class="cart__items">${car.itens.length ? car.itens.map((i, idx) => {
         const a = Loja.variante(i.varianteId);
-        const nome = a ? a.p.nome : "(peça excluída)";
+        const nome = a ? a.p.nome + (a.p.excluidoEm ? " (na lixeira)" : "") : "(peça apagada)";
         const desc = a ? Loja.descVar(a.v) : "";
         return `<div class="cart-item ${i.qtd < 0 ? "dev" : ""}" data-var="${i.varianteId}">
           <div><div class="cart-item__name">${U.esc(nome)}</div>
-            <div class="cart-item__meta">${U.esc(desc)}${i.qtd < 0 ? ' · <b>devolução</b>' : ""} · <button class="linkbtn" data-preco="${idx}">${U.money(i.preco)} un</button></div></div>
+            <div class="cart-item__meta">${U.esc(desc)}${i.qtd < 0 ? ' · <b>devolução</b>' : ""} · <button class="linkbtn" data-preco="${idx}">${i.preco > 0 ? `${U.money(i.preco)} un` : '<b style="color:var(--bad)">informar preço</b>'}</button></div></div>
           <div class="cart-item__price">${U.money(i.qtd * i.preco)}</div>
           <div class="cart-item__qty"><button data-menos="${idx}">−</button><span>${Math.abs(i.qtd)}</span><button data-mais="${idx}">+</button></div>
           <div class="right"><button class="iconbtn" data-rm="${idx}" title="Remover">${U.icon("trash")}</button></div>
@@ -123,12 +125,15 @@
   // ---------- Ações ----------
   async function editarPreco(idx) {
     const it = car.itens[idx];
+    // peça sem preço pode receber preço sem senha; mudar um preço que já existe precisa de autorização
+    if (it.preco > 0 && !(await App.autorizar("alterar o preço"))) return;
     const v = await U.prompt("Preço unitário desta peça (R$)", { title: "Alterar preço", value: U.num2(it.preco), type: "money" });
     if (v == null) return;
     it.preco = U.round2(U.parseMoney(v));
     salvar(); desenharCarrinho();
   }
   async function editarDesconto() {
+    if (!(await App.autorizar("dar desconto"))) return;
     const v = await U.prompt("Desconto na venda", { title: "Desconto", value: car.descontoTxt || "", hint: "Ex.: 10% ou 25,00. Deixe vazio para tirar o desconto." });
     if (v == null) return;
     car.descontoTxt = v.trim();
@@ -141,7 +146,9 @@
 
   function finalizar() {
     if (!car.itens.length) return;
-    if (car.itens.some((i) => !Loja.variante(i.varianteId))) { U.toast("Há uma peça que foi excluída do cadastro. Remova-a do carrinho.", "bad"); return; }
+    if (car.itens.some((i) => !Loja.variante(i.varianteId) || Loja.variante(i.varianteId).p.excluidoEm)) { U.toast("Há uma peça que foi excluída do cadastro. Remova-a do carrinho.", "bad"); return; }
+    const semPreco = car.itens.findIndex((i) => !(i.preco > 0));
+    if (semPreco >= 0) { U.toast("Há peça sem preço no carrinho. Informe o valor antes de finalizar.", "bad"); editarPreco(semPreco); return; }
     const tot = total();
     const pags = [];
     let forma = "dinheiro";
@@ -305,6 +312,7 @@
           <div class="stack">
             <div class="search"><span>${U.icon("barcode")}</span>
               <input class="input input--lg" id="pdvBusca" placeholder="Bipe o código de barras ou digite o nome da peça…" autocomplete="off"></div>
+            ${Loja.caixaEsquecido() ? `<div class="alert alert--warn">${U.icon("alert")}<div>O caixa aberto é do dia <b>${U.fmtDate(Loja.caixaAberto().abertura)}</b>. <a href="#/caixa">Feche o caixa</a> e abra um novo para separar as vendas de hoje.</div></div>` : ""}
             ${modoDev ? `<div class="alert alert--warn">${U.icon("swap")} <div><b>Modo troca/devolução:</b> as peças bipadas agora <b>voltam para o estoque</b> e são descontadas da venda. Depois desligue (F8) e bipe as peças novas que a cliente vai levar.</div></div>` : ""}
             <div class="card"><div class="pdv__results" id="pdvResultados"></div></div>
             <p class="muted small" style="margin:0">Dica: digite <b>3*código</b> para lançar 3 unidades de uma vez. Atalhos: <b>F2</b> finalizar · <b>F4</b> cliente · <b>F8</b> troca · <b>Esc</b> limpa a busca.</p>

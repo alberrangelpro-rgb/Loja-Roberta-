@@ -88,12 +88,14 @@
   }).join(";")).join("\r\n");
 
   // ---------- Toast ----------
-  U.toast = (msg, type = "") => {
+  /** acao: { texto: "Desfazer", fn } mostra um botão no aviso (que fica mais tempo na tela) */
+  U.toast = (msg, type = "", acao = null) => {
     let box = U.$(".toasts");
     if (!box) { box = U.h('<div class="toasts"></div>'); document.body.appendChild(box); }
-    const t = U.h(`<div class="toast ${type ? "toast--" + type : ""}">${U.esc(msg)}</div>`);
+    const t = U.h(`<div class="toast ${type ? "toast--" + type : ""}">${U.esc(msg)}${acao ? ` <button class="toast__acao">${U.esc(acao.texto)}</button>` : ""}</div>`);
+    if (acao) t.querySelector("button").addEventListener("click", () => { t.remove(); acao.fn(); });
     box.appendChild(t);
-    setTimeout(() => t.remove(), type === "bad" ? 6000 : 3200);
+    setTimeout(() => t.remove(), acao ? 9000 : type === "bad" ? 6000 : 3200);
   };
 
   // ---------- Modal ----------
@@ -156,7 +158,7 @@
     let val = null;
     U.modal({
       title,
-      body: `<label class="field">${msg}<input class="input ${type === "money" ? "num" : ""}" data-v value="${U.esc(value)}" ${type === "money" ? 'inputmode="decimal"' : ""}>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`,
+      body: `<label class="field">${msg}<input class="input ${type === "money" ? "num" : ""}" data-v value="${U.esc(value)}" ${type === "money" ? 'inputmode="decimal"' : ""} ${type === "password" ? 'type="password" autocomplete="off"' : ""}>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`,
       foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn--primary" data-ok>${U.esc(ok)}</button>`,
       onOpen: (el, close) => {
         const inp = el.querySelector("[data-v]");

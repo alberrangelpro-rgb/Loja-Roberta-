@@ -44,10 +44,21 @@
         U.$("#imp", m).addEventListener("click", () => Loja.imprimirCupom(v));
         const c = U.$("#canc", m);
         if (c) c.addEventListener("click", async () => {
-          const motivo = await U.prompt("Motivo do cancelamento", { title: `Cancelar venda nº ${v.numero}`, ok: "Cancelar venda", hint: "As peças voltam para o estoque e o valor sai do caixa." });
+          if (!(await App.autorizar("cancelar a venda"))) return;
+          const cxAtual = Loja.caixaAberto();
+          const outroCaixa = v.caixaId !== (cxAtual && cxAtual.id);
+          const motivo = await U.prompt("Motivo do cancelamento", { title: `Cancelar venda nº ${v.numero}`, ok: "Cancelar venda",
+            hint: outroCaixa ? (cxAtual ? "As peças voltam para o estoque. Esta venda é de um caixa já fechado: o dinheiro devolvido sai do caixa de hoje (aparece como estorno)." : "As peças voltam para o estoque. O caixa está fechado: se devolver dinheiro, registre depois como sangria.")
+              : "As peças voltam para o estoque e o valor sai do caixa." });
           if (motivo == null) return;
-          await Loja.cancelarVenda(v.id, motivo);
-          close(); U.toast(`Venda nº ${v.numero} cancelada. Peças devolvidas ao estoque.`, "ok"); App.rerender();
+          if (!motivo.trim()) { U.toast("Escreva o motivo do cancelamento.", "bad"); return; }
+          const r = await Loja.cancelarVenda(v.id, motivo.trim());
+          close();
+          U.toast(`Venda nº ${v.numero} cancelada. Peças devolvidas ao estoque.${r && r.estorno ? ` Estorno de ${U.money(r.estorno.valor)} lançado no caixa.` : ""}`, "ok");
+          if (r && r.estorno && Loja.caixaAberto() && Loja.resumoCaixa(Loja.caixaAberto()).esperadoDinheiro < 0)
+            U.toast("Atenção: não havia dinheiro suficiente na gaveta para esse estorno — o caixa ficou negativo. Faça um suprimento ou devolva por Pix.", "warn");
+          if (r && r.semCaixa) U.toast(`Caixa fechado: o estorno de ${U.money(r.dinheiro)} em dinheiro não foi lançado em nenhum caixa.`, "warn");
+          App.rerender();
         });
       },
     });
