@@ -16,6 +16,7 @@
     };
     p.variantes = p.variantes || [];
     const existentes = new Set((prod ? prod.variantes : []).map((v) => v.id));
+    const estoqueAoAbrir = new Map((prod ? prod.variantes : []).map((v) => [v.id, v.estoque || 0]));
     const cats = [...new Set([...cfg.categorias, ...DB.all("produtos").map((x) => x.categoria).filter(Boolean)])].sort((a, b) => a.localeCompare(b, "pt-BR"));
     let cores = [...new Set(p.variantes.map((v) => v.cor || ""))].filter((c) => c !== "" || p.variantes.some((v) => !v.cor));
     let tams = [...new Set(p.variantes.map((v) => v.tamanho || ""))].filter(Boolean).sort(Loja.ordTam);
@@ -52,7 +53,7 @@
         </div>
         <div class="card mt"><div class="table-wrap" id="tabVars"></div></div>
         <p class="muted small">O código de barras é criado sozinho. Se a peça já vem com código do fornecedor, coloque em "Cód. fornecedor" que o leitor também reconhece.
-        ${novo ? "" : " Para mudar quantidades use <b>Entrada</b> ou <b>Ajustar contagem</b> na ficha da peça (assim fica registrado no histórico)."}</p>`,
+        Na coluna <b>Estoque</b> digite quantas peças tem de cada cor/tamanho — toda mudança fica registrada no histórico.</p>`,
       foot: `${!novo ? `<button class="btn btn--danger" id="excluir" style="margin-right:auto">${U.icon("trash")} Excluir</button>` : ""}
         <button class="btn" data-close>Cancelar</button><button class="btn btn--primary" id="salvar">${U.icon("check")} Salvar peça</button>`,
     });
@@ -80,7 +81,7 @@
     const desenharVars = () => {
       const vs = Loja.variantesOrdenadas(p);
       U.$("#tabVars", el).innerHTML = `<table class="t compact"><thead><tr>
-        <th>Cor</th><th>Tamanho</th><th>Código de barras</th><th>Cód. fornecedor</th><th class="num">Preço próprio</th><th class="num">${novo ? "Qtd. inicial" : "Estoque"}</th><th></th></tr></thead><tbody>
+        <th>Cor</th><th>Tamanho</th><th>Código de barras</th><th>Cód. fornecedor</th><th class="num">Preço próprio</th><th class="num">Estoque (qtd.)</th><th></th></tr></thead><tbody>
         ${vs.map((v) => {
           const ex = existentes.has(v.id);
           return `<tr data-v="${v.id}">
@@ -89,7 +90,7 @@
             <td><input class="input mono" data-f="codigo" value="${U.esc(v.codigo || "")}" placeholder="automático" style="width:120px"></td>
             <td><input class="input mono" data-f="codigoFornecedor" value="${U.esc(v.codigoFornecedor || "")}" style="width:130px"></td>
             <td><input class="input num" data-f="preco" inputmode="decimal" value="${v.preco ? U.num2(v.preco) : ""}" placeholder="igual" style="width:90px"></td>
-            <td class="num">${ex ? `<b>${v.estoque || 0}</b>` : `<input class="input num" data-f="inicial" inputmode="numeric" value="${v.inicial || ""}" placeholder="0" style="width:70px">`}</td>
+            <td class="num"><input class="input num" data-f="qtd" inputmode="numeric" value="${ex ? (v.novoEstoque ?? v.estoque ?? 0) : v.inicial || ""}" placeholder="0" style="width:70px"></td>
             <td><button class="iconbtn" data-rmvar="${v.id}" title="Remover">${U.icon("trash")}</button></td></tr>`;
         }).join("") || `<tr><td colspan="7" class="muted">Escolha os tamanhos (e as cores, se tiver).</td></tr>`}</tbody></table>`;
     };
@@ -148,7 +149,10 @@
       if (!f) return;
       const v = p.variantes.find((x) => x.id === e.target.closest("tr").dataset.v);
       if (f === "preco") v.preco = U.parseMoney(e.target.value) || null;
-      else if (f === "inicial") v.inicial = parseInt(e.target.value, 10) || 0;
+      else if (f === "qtd") {
+        const q = Math.max(0, parseInt(e.target.value, 10) || 0);
+        if (existentes.has(v.id)) v.novoEstoque = q; else v.inicial = q;
+      }
       else v[f] = e.target.value.trim();
     });
     el.addEventListener("change", (e) => {
@@ -194,7 +198,10 @@
       if (!p.preco) U.toast("Peça salva sem preço de venda.", "warn");
       for (const v of p.variantes) if (!v.codigo) v.codigo = Loja.novoCodigo();
       const iniciais = p.variantes.filter((v) => !existentes.has(v.id) && v.inicial > 0).map((v) => ({ varianteId: v.id, qtd: v.inicial, tipo: "cadastro", obs: "Estoque inicial", custo: p.custo || null }));
-      p.variantes.forEach((v) => { if (!existentes.has(v.id)) { v.estoque = 0; delete v.inicial; } });
+      // Mudanças de quantidade em peças que já existiam viram "ajuste" (aplicado como diferença, para não apagar vendas feitas enquanto a janela estava aberta)
+      const ajustes = p.variantes.filter((v) => existentes.has(v.id) && v.novoEstoque != null && v.novoEstoque !== estoqueAoAbrir.get(v.id))
+        .map((v) => ({ varianteId: v.id, qtd: v.novoEstoque - estoqueAoAbrir.get(v.id), tipo: "ajuste", obs: "Ajustado no cadastro da peça" }));
+      p.variantes.forEach((v) => { if (!existentes.has(v.id)) v.estoque = 0; delete v.inicial; delete v.novoEstoque; });
       p.atualizadoEm = U.now();
       const original = DB.get("produtos", p.id);
       if (original) {
@@ -202,11 +209,16 @@
         p.variantes.forEach((v) => { const o = original.variantes.find((x) => x.id === v.id); if (o) v.estoque = o.estoque; });
       }
       await DB.put("produtos", p);
-      if (iniciais.length) await Loja.movimentar(iniciais);
+      if (iniciais.length || ajustes.length) await Loja.movimentar([...iniciais, ...ajustes]);
       m.close();
       U.toast(novo ? "Peça cadastrada!" : "Peça atualizada.", "ok");
-      if (aposSalvar) aposSalvar(p, iniciais);
-      else App.rerender();
+      if (aposSalvar) { aposSalvar(p, iniciais); return; }
+      const novas = [...iniciais, ...ajustes].filter((i) => i.qtd > 0);
+      const qtdNovas = novas.reduce((s, i) => s + i.qtd, 0);
+      if (qtdNovas && (await U.confirm(`Imprimir as etiquetas das ${qtdNovas} peça(s) que entraram agora?`, { title: "Etiquetas", ok: "Sim, ir para etiquetas" }))) {
+        App.Etiquetas.adicionar(novas.map((i) => ({ varianteId: i.varianteId, qtd: i.qtd })));
+        App.ir("etiquetas");
+      } else App.rerender();
     });
 
     const exc = U.$("#excluir", el);
@@ -449,7 +461,8 @@
           <td class="small">${U.esc(tams.join(" "))}</td>
           <td class="num">${p.preco ? U.money(p.preco) : '<span class="badge badge--warn">sem preço</span>'}</td>
           <td class="num"><b>${e}</b>${zer && e > 0 ? ` <span class="badge badge--bad" title="variações esgotadas">${zer} esg.</span>` : ""}${baixo ? ` <span class="badge badge--warn" title="variações com estoque baixo">${baixo} baixo</span>` : ""}</td>
-          <td class="right nowrap"><button class="btn btn--sm" data-entrada="${p.id}" title="Entrada">${U.icon("in")}</button>
+          <td class="right nowrap"><button class="btn btn--sm" data-etq="${p.id}" title="Imprimir etiquetas">${U.icon("tag")}</button>
+            <button class="btn btn--sm" data-entrada="${p.id}" title="Entrada">${U.icon("in")}</button>
             <button class="btn btn--sm" data-editar="${p.id}" title="Editar">${U.icon("edit")}</button></td></tr>`;
       }).join("")}</tbody><tfoot><tr><td></td><td>${lista.length} peça(s)</td><td colspan="3"></td><td class="num">${tot}</td><td></td></tr></tfoot></table>`
       : `<div class="empty"><b>${DB.count("produtos") ? "Nenhuma peça com esse filtro" : "Nenhuma peça cadastrada ainda"}</b>
@@ -511,6 +524,11 @@
       U.$("#bAjuste", el).addEventListener("click", () => movimentoGrade("ajuste"));
       U.on(el, "click", "[data-entrada]", (e, t) => { e.stopPropagation(); movimentoGrade("entrada", [t.dataset.entrada]); });
       U.on(el, "click", "[data-editar]", (e, t) => { e.stopPropagation(); editor(Loja.produto(t.dataset.editar)); });
+      U.on(el, "click", "[data-etq]", (e, t) => {
+        const p = Loja.produto(t.dataset.etq);
+        App.Etiquetas.adicionar(p.variantes.map((v) => ({ varianteId: v.id, qtd: Math.max(1, v.estoque || 0) })));
+        App.ir("etiquetas");
+      });
       U.on(el, "click", "[data-ficha]", (e, t) => { if (!e.target.closest("button")) ficha(t.dataset.ficha); });
       redesenhar();
       if (abrirId) { history.replaceState(null, "", "#/estoque"); ficha(abrirId); }

@@ -142,7 +142,7 @@
               <td class="num"><input class="input num" data-qf="${i}" value="${f.qtd}" inputmode="numeric" style="width:64px;margin-left:auto"></td>
               <td><button class="iconbtn" data-rmf="${i}">${U.icon("x")}</button></td></tr>`;
           }).join("")}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${total}</td><td></td></tr></tfoot></table>`
-          : `<div class="empty"><b>Fila vazia</b>Bipe/busque peças aqui, ou use o botão "Etiquetas" na ficha da peça. Depois de uma entrada de mercadoria o sistema oferece imprimir as etiquetas.</div>`;
+          : `<div class="empty"><b>Fila vazia</b>Busque a peça no campo acima e clique no tamanho (ou em "+ todas as cores/tamanhos"). Também dá para bipar, ou use o botão "Etiquetas" na ficha da peça. Depois de uma entrada de mercadoria o sistema oferece imprimir as etiquetas.</div>`;
         salvarFila();
         desenharPrevia();
       };
@@ -206,7 +206,7 @@
         if (!q) { sug.innerHTML = ""; return; }
         const res = Loja.buscarProdutos(q, { inativos: true }).slice(0, 8);
         sug.innerHTML = res.length ? `<div class="card">${res.map((p) => `<div class="prod-hit"><div class="prod-hit__top"><b>${U.esc(p.nome)}</b><span class="spacer"></span>
-          <button class="btn btn--sm" data-addprod="${p.id}">+ todas (qtd. do estoque)</button></div>
+          <button class="btn btn--sm" data-addprod="${p.id}">+ todas as cores/tamanhos</button></div>
           <div class="grade">${Loja.grade(p).map((g) => `<div class="grade__row"><div class="grade__cor">${U.esc(g.cor || "—")}</div>
             ${g.vars.map((v) => `<button class="var-btn" data-addv="${v.id}"><b>${U.esc(v.tamanho || "U")}</b><small>${v.estoque || 0} un</small></button>`).join("")}</div>`).join("")}</div></div>`).join("")}</div>`
           : `<div class="muted small">Nada encontrado.</div>`;
@@ -220,7 +220,12 @@
       U.on(el, "click", "[data-addv]", (e, t) => { App.Etiquetas.adicionar([{ varianteId: t.dataset.addv, qtd: 1 }]); desenharFila(); });
       U.on(el, "click", "[data-addprod]", (e, t) => {
         const p = Loja.produto(t.dataset.addprod);
-        App.Etiquetas.adicionar(p.variantes.map((v) => ({ varianteId: v.id, qtd: Math.max(0, v.estoque || 0) })).filter((x) => x.qtd > 0));
+        const comEstoque = p.variantes.filter((v) => (v.estoque || 0) > 0);
+        if (comEstoque.length) App.Etiquetas.adicionar(comEstoque.map((v) => ({ varianteId: v.id, qtd: v.estoque })));
+        else {
+          App.Etiquetas.adicionar(p.variantes.map((v) => ({ varianteId: v.id, qtd: 1 })));
+          U.toast("Esta peça está sem estoque: coloquei 1 etiqueta de cada. Ajuste a quantidade na fila.", "warn");
+        }
         desenharFila();
       });
       U.on(el, "click", "[data-rmf]", (e, t) => { fila.splice(+t.dataset.rmf, 1); desenharFila(); });
