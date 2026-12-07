@@ -104,9 +104,11 @@
               </div></div></div>
 
             <div class="card"><div class="card__head"><h2>Comprovante de venda</h2></div><div class="card__body stack">
-              <div class="row"><span>Largura do papel da impressora térmica:</span>
-                <div class="seg">${[80, 58].map((w) => `<button data-larg="${w}" class="${c.cupom.largura === w ? "on" : ""}">${w} mm</button>`).join("")}</div></div>
+              <div class="row"><span>Impressora do comprovante:</span>
+                <div class="seg">${[["a4", "Comum (folha A4)"], [80, "Térmica 80 mm"], [58, "Térmica 58 mm"]].map(([w, n]) => `<button data-larg="${w}" class="${c.cupom.largura === w ? "on" : ""}">${n}</button>`).join("")}</div></div>
+              ${c.cupom.largura === "a4" ? `<p class="muted small" style="margin:0">Na impressora comum o comprovante ocupa meia folha. Com <b>2 vias</b>, sai a via da loja e a via da cliente na mesma folha, com linha de corte. Dica: o mais prático é mandar pelo <b>WhatsApp</b> no fim da venda — não gasta papel.</p>` : ""}
               <label class="check"><input type="checkbox" id="cAuto" ${c.cupom.auto ? "checked" : ""}> Já deixar marcado "imprimir comprovante" ao finalizar a venda</label>
+              <div class="row" style="align-items:flex-end"><button class="btn" id="cTeste">${U.icon("print")} Imprimir comprovante de exemplo</button></div>
               <label class="field" style="max-width:220px">Vias por venda<select class="input" id="cVias">${[1, 2].map((n) => `<option ${c.cupom.vias === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
               <div class="alert alert--info small">O comprovante <b>não é cupom fiscal</b>. Se a loja precisar emitir NFC-e, é preciso um emissor autorizado (muitos bancos e maquininhas oferecem). Como MEI, a venda para consumidor final pessoa física normalmente dispensa nota — confirme com sua contadora.</div>
             </div></div>
@@ -165,7 +167,7 @@
             <div class="card"><div class="card__head"><h2>Equipamentos</h2></div><div class="card__body small" style="line-height:1.6">
               <b>Leitor de código de barras:</b> qualquer leitor USB ou sem fio que funcione como teclado. É só bipar com a tela Vender aberta.<br>
               <b>Impressora de etiquetas:</b> térmica (Elgin L42 Pro, Argox OS-214, Zebra…) instalada no Windows com o tamanho do rolo; ou impressora comum com folha A4 de etiquetas.<br>
-              <b>Impressora de comprovante:</b> térmica 80 mm ou 58 mm (Elgin i9, Epson TM-T20, Bematech…) ou qualquer impressora.<br>
+              <b>Comprovante:</b> pelo WhatsApp (sem papel) ou em qualquer impressora comum (meia folha A4). Térmica 80/58 mm é opcional.<br>
               Na janela de impressão do Chrome: escolha a impressora, <b>Margens: Nenhuma</b>, <b>Escala: 100%</b> e desmarque <b>Cabeçalhos e rodapés</b>.
             </div></div>
           </div>
@@ -178,7 +180,12 @@
         U.toast("Dados da loja salvos.", "ok");
       };
       U.$$("[data-l]", el).forEach((i) => i.addEventListener("change", salvarLoja));
-      U.on(el, "click", "[data-larg]", (e, t) => { Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, largura: +t.dataset.larg } }); App.rerender(); });
+      U.on(el, "click", "[data-larg]", (e, t) => { const w = t.dataset.larg; Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, largura: w === "a4" ? "a4" : +w } }); App.rerender(); });
+      U.$("#cTeste", el).addEventListener("click", () => {
+        const ult = Loja.vendas()[0];
+        Loja.imprimirCupom(ult || { numero: 0, data: U.now(), itens: [{ nome: "Legging Exemplo", cor: "Preto", tamanho: "M", qtd: 1, preco: 139.9 }, { nome: "Top Exemplo", cor: "Preto", tamanho: "M", qtd: 1, preco: 99.9 }],
+          subtotal: 239.8, desconto: 0, total: 239.8, pagamentos: [{ forma: "pix", valor: 239.8, parcelas: 1 }], troco: 0, status: "concluida", obs: "" });
+      });
       U.$("#cAuto", el).addEventListener("change", (e) => Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, auto: e.target.checked } }));
       U.$("#cVias", el).addEventListener("change", (e) => Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, vias: +e.target.value } }));
       U.$$("[data-tx]", el).forEach((i) => i.addEventListener("change", () => {

@@ -265,23 +265,19 @@
 
   function vendaConcluida(venda) {
     const cli = venda.clienteId ? Loja.cliente(venda.clienteId) : null;
-    const texto = () => {
-      const lj = Loja.cfg().loja;
-      return `*${lj.nome}* — Venda nº ${venda.numero} (${U.fmtDateTime(venda.data)})\n\n` +
-        venda.itens.map((i) => `${i.qtd}x ${i.nome} ${[i.cor, i.tamanho].filter(Boolean).join(" ")} — ${U.money(i.qtd * i.preco)}`).join("\n") +
-        (venda.desconto ? `\nDesconto: −${U.money(venda.desconto)}` : "") +
-        `\n*Total: ${U.money(venda.total)}*\n` +
-        venda.pagamentos.map((p) => `${Loja.forma(p.forma).nome}${p.parcelas > 1 ? ` ${p.parcelas}x` : ""}: ${U.money(p.valor)}`).join("\n") +
-        `\n\n${lj.rodape}`;
-    };
     U.modal({
       title: `Venda nº ${venda.numero} concluída`,
       body: `<div class="big-total">${venda.troco ? `<div class="bt-lbl">Troco</div><div class="val" style="color:var(--ok)">${U.money(venda.troco)}</div>`
         : `<div class="bt-lbl">${venda.total < 0 ? "Devolvido" : "Total"}</div><div class="val">${U.money(Math.abs(venda.total))}</div>`}</div>`,
       foot: `<button class="btn" data-imp>${U.icon("print")} Imprimir comprovante</button>
-        ${cli && cli.telefone ? `<a class="btn" target="_blank" rel="noopener" href="${U.waLink(cli.telefone, texto())}">${U.icon("whats")} Enviar no WhatsApp</a>` : ""}
+        ${cli && cli.telefone ? `<a class="btn" target="_blank" rel="noopener" href="${U.waLink(cli.telefone, Loja.textoWhats(venda))}">${U.icon("whats")} Enviar no WhatsApp de ${U.esc(cli.nome.split(" ")[0])}</a>`
+          : `<button class="btn" data-wpp>${U.icon("whats")} Enviar no WhatsApp</button>`}
         <button class="btn btn--brand" data-close autofocus>Nova venda</button>`,
-      onOpen: (mel) => { U.on(mel, "click", "[data-imp]", () => Loja.imprimirCupom(venda)); setTimeout(() => mel.querySelector(".btn--brand").focus(), 40); },
+      onOpen: (mel) => {
+        U.on(mel, "click", "[data-imp]", () => Loja.imprimirCupom(venda));
+        U.on(mel, "click", "[data-wpp]", () => App.enviarWhats(venda));
+        setTimeout(() => mel.querySelector(".btn--brand").focus(), 40);
+      },
       onClose: () => { const b = U.$("#pdvBusca"); b && b.focus(); },
     });
   }

@@ -27,7 +27,8 @@
       instagram: "@movaactiion",
       rodape: "Obrigada pela preferência! Trocas em até 30 dias com a etiqueta e este comprovante.",
     },
-    cupom: { largura: 80, auto: false, vias: 1 },
+    // largura: "a4" (impressora comum) | 80 | 58 (térmica, em mm)
+    cupom: { largura: "a4", auto: false, vias: 1 },
     taxas: { dinheiro: 0, pix: 0, debito: 1.5, credito: 3.2, creditoParcelado: 4.9, fiado: 0 },
     parcelasMax: 6,
     tamanhos: ["PP", "P", "M", "G", "GG", "U"],
@@ -399,8 +400,45 @@
   L.comprasCliente = (clienteId) => L.vendas().filter((v) => v.clienteId === clienteId);
 
   // ---------------- Cupom (comprovante não fiscal) ----------------
+  /** Comprovante para impressora comum (folha A4): ocupa meia folha, com espaço para a 2ª via embaixo */
+  L.cupomA4HTML = (v, via = "") => {
+    const lj = L.cfg().loja;
+    const cli = v.clienteId ? L.cliente(v.clienteId) : null;
+    const pecas = v.itens.reduce((s, it) => s + it.qtd, 0);
+    const vale = v.clienteId && v.pagamentos.some((p) => p.forma === "vale") ? L.creditoVale(v.clienteId) : null;
+    const contato = [lj.endereco, lj.cidade].filter(Boolean).join(" · ");
+    const contato2 = [lj.telefone, lj.instagram, lj.documento ? `CNPJ/CPF ${lj.documento}` : ""].filter(Boolean).join(" · ");
+    return `<div class="recibo">
+      <div class="recibo__topo">
+        <div><div class="recibo__loja">${U.esc(lj.nome)}</div>
+          ${lj.razao ? `<div>${U.esc(lj.razao)}</div>` : ""}${contato ? `<div>${U.esc(contato)}</div>` : ""}${contato2 ? `<div>${U.esc(contato2)}</div>` : ""}</div>
+        <div class="recibo__num"><div class="recibo__tit">Comprovante de venda</div><div class="recibo__n">Nº ${v.numero}</div><div>${U.fmtDateTime(v.data)}</div></div>
+      </div>
+      <div class="recibo__linha"><span>${cli ? `Cliente: <b>${U.esc(cli.nome)}</b>${cli.telefone ? ` · ${U.esc(cli.telefone)}` : ""}` : "&nbsp;"}</span><span class="recibo__aviso">Não é documento fiscal</span></div>
+      ${v.status === "cancelada" ? `<div class="recibo__cancelada">VENDA CANCELADA</div>` : ""}
+      <table class="recibo__itens"><thead><tr><th>Peça</th><th>Cor / tamanho</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>
+        ${v.itens.map((it) => `<tr><td>${U.esc(it.nome)}${it.qtd < 0 ? " <b>(devolução)</b>" : ""}</td><td>${U.esc([it.cor, it.tamanho].filter(Boolean).join(" · "))}</td>
+          <td class="r">${it.qtd}</td><td class="r">${U.money(it.preco)}</td><td class="r">${U.money(it.qtd * it.preco)}</td></tr>`).join("")}
+      </tbody></table>
+      <div class="recibo__baixo">
+        <div class="recibo__pags"><div class="recibo__sub">Pagamento</div>
+          ${v.pagamentos.map((p) => `<div>${U.esc(p.valor < 0 ? (p.forma === "vale" ? "Vale-troca gerado" : `Devolvido (${L.forma(p.forma).curto})`) : L.forma(p.forma).nome)}${p.parcelas > 1 ? ` em ${p.parcelas}x` : ""}: <b>${U.money(Math.abs(p.valor))}</b></div>`).join("")}
+          ${v.troco ? `<div>Troco: <b>${U.money(v.troco)}</b></div>` : ""}
+          ${vale != null ? `<div>Saldo de vale-troca: <b>${U.money(vale)}</b></div>` : ""}</div>
+        <table class="recibo__tot">
+          <tr><td>${pecas} peça(s) · Subtotal</td><td class="r">${U.money(v.subtotal)}</td></tr>
+          ${v.desconto ? `<tr><td>Desconto</td><td class="r">− ${U.money(v.desconto)}</td></tr>` : ""}
+          <tr class="recibo__total"><td>${v.total < 0 ? "A devolver" : "Total"}</td><td class="r">${U.money(Math.abs(v.total))}</td></tr>
+        </table>
+      </div>
+      ${v.obs ? `<div class="recibo__obs">${U.esc(v.obs)}</div>` : ""}
+      <div class="recibo__rodape"><span>${U.esc(lj.rodape)}</span>${via ? `<span class="recibo__via">${via}</span>` : ""}</div>
+    </div>`;
+  };
+
   L.cupomHTML = (v) => {
     const c = L.cfg();
+    if (c.cupom.largura === "a4") return L.cupomA4HTML(v);
     const lj = c.loja;
     const cli = v.clienteId ? L.cliente(v.clienteId) : null;
     const linhas = v.itens.map((it) => `
@@ -440,8 +478,30 @@
   L.imprimirCupom = (v) => {
     const c = L.cfg();
     const vias = Math.max(1, c.cupom.vias || 1);
+    if (c.cupom.largura === "a4") {
+      // 1 via = meia folha; 2 vias = via da loja e via da cliente na mesma folha, com linha de corte
+      const html = vias > 1 ? `${L.cupomA4HTML(v, "Via da loja")}<div class="recibo__corte">✂ corte aqui</div>${L.cupomA4HTML(v, "Via da cliente")}` : L.cupomA4HTML(v);
+      U.print(html, "size: A4; margin: 12mm");
+      return;
+    }
     const html = Array.from({ length: vias }, () => L.cupomHTML(v)).join('<div style="page-break-after:always"></div>');
     U.print(html, `size: ${c.cupom.largura}mm auto; margin: 0`);
+  };
+
+  /** Texto do comprovante para mandar no WhatsApp */
+  L.textoWhats = (v) => {
+    const lj = L.cfg().loja;
+    const cli = v.clienteId ? L.cliente(v.clienteId) : null;
+    const vale = v.clienteId && v.pagamentos.some((p) => p.forma === "vale") ? L.creditoVale(v.clienteId) : null;
+    return `*${lj.nome}*\n${cli ? `Oi, ${cli.nome.split(" ")[0]}! ` : ""}Segue o comprovante da sua compra 💜\n\n` +
+      `*Venda nº ${v.numero}* — ${U.fmtDateTime(v.data)}${v.status === "cancelada" ? " (CANCELADA)" : ""}\n` +
+      v.itens.map((i) => `${i.qtd}x ${i.nome} ${[i.cor, i.tamanho].filter(Boolean).join(" ")}${i.qtd < 0 ? " (devolução)" : ""} — ${U.money(i.qtd * i.preco)}`).join("\n") +
+      (v.desconto ? `\nDesconto: −${U.money(v.desconto)}` : "") +
+      `\n*${v.total < 0 ? "A devolver" : "Total"}: ${U.money(Math.abs(v.total))}*\n` +
+      v.pagamentos.map((p) => `${p.valor < 0 ? (p.forma === "vale" ? "Vale-troca gerado" : `Devolvido (${L.forma(p.forma).curto})`) : L.forma(p.forma).nome}${p.parcelas > 1 ? ` ${p.parcelas}x` : ""}: ${U.money(Math.abs(p.valor))}`).join("\n") +
+      (v.troco ? `\nTroco: ${U.money(v.troco)}` : "") +
+      (vale != null ? `\nSaldo de vale-troca: ${U.money(vale)}` : "") +
+      `\n\n${lj.rodape}${lj.instagram ? `\n${lj.instagram}` : ""}\n_Comprovante não fiscal_`;
   };
 
   // ---------------- Backup ----------------

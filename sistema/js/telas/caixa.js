@@ -33,7 +33,7 @@
     const lj = Loja.cfg().loja;
     const larg = Loja.cfg().cupom.largura;
     const lin = (a, b) => `<tr><td>${a}</td><td class="r">${b}</td></tr>`;
-    return `<div class="cupom" style="width:${larg === 58 ? 48 : 72}mm;padding:2mm ${larg === 58 ? 2 : 4}mm">
+    return `<div class="cupom ${larg === "a4" ? "relatorio-a4" : ""}" style="width:${larg === 58 ? 48 : larg === "a4" ? 110 : 72}mm;padding:2mm ${larg === 58 ? 2 : 4}mm;${larg === "a4" ? "font-size:13px" : ""}">
       <div class="c loja">${U.esc(lj.nome)}</div><hr>
       <div class="c b">${cx.fechamento ? "FECHAMENTO" : "RESUMO PARCIAL"} DE CAIXA Nº ${cx.numero}</div><hr>
       <table>${lin("Abertura", U.fmtDateTime(cx.abertura))}${cx.fechamento ? lin("Fechamento", U.fmtDateTime(cx.fechamento)) : ""}
@@ -51,7 +51,10 @@
       ${cx.obsFechamento ? `<hr><div>Obs.: ${U.esc(cx.obsFechamento)}</div>` : ""}
       <hr><div class="c">Impresso em ${U.fmtDateTime(new Date())}</div><div class="c" style="margin-top:4mm">.</div></div>`;
   }
-  const imprimirRelatorio = (cx) => U.print(relatorioImpresso(cx), `size: ${Loja.cfg().cupom.largura}mm auto; margin: 0`);
+  const imprimirRelatorio = (cx) => {
+    const larg = Loja.cfg().cupom.largura;
+    U.print(relatorioImpresso(cx), larg === "a4" ? "size: A4; margin: 15mm" : `size: ${larg}mm auto; margin: 0`);
+  };
 
   async function movimento(tipo) {
     U.modal({

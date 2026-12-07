@@ -383,3 +383,31 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .bulk b { font-weight: 600; margin-right: 6px; }
 .tabs button svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 3px; }
 .tabs .count { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: #e9dbe3; color: var(--plum-900); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
+
+/* Comprovante em impressora comum (A4) */
+.recibo { width: 186mm; font-family: Jost, Arial, sans-serif; color: #222; font-size: 10.5pt; line-height: 1.35; }
+.recibo__topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; border-bottom: 1.5pt solid #2b2026; padding-bottom: 3mm; font-size: 9pt; color: #444; }
+.recibo__loja { font-family: "Cormorant Garamond", Georgia, serif; font-size: 24pt; font-weight: 600; line-height: 1; color: #2b2026; margin-bottom: 1.5mm; }
+.recibo__num { text-align: right; white-space: nowrap; }
+.recibo__tit { text-transform: uppercase; letter-spacing: .12em; font-size: 8pt; color: #8b687e; font-weight: 600; }
+.recibo__n { font-size: 15pt; font-weight: 600; color: #2b2026; }
+.recibo__linha { display: flex; justify-content: space-between; margin: 2.5mm 0; font-size: 9.5pt; }
+.recibo__aviso { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #777; border: 0.6pt solid #aaa; border-radius: 1mm; padding: 0.3mm 1.5mm; }
+.recibo__cancelada { text-align: center; font-weight: 700; font-size: 13pt; color: #a02336; border: 1.2pt solid #a02336; padding: 1mm; margin: 2mm 0; letter-spacing: .1em; }
+.recibo table { width: 100%; border-collapse: collapse; }
+.recibo td.r, .recibo th.r { text-align: right; white-space: nowrap; }
+.recibo__itens th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #8b687e; font-weight: 600; border-bottom: 0.6pt solid #bbb; padding: 1.2mm 1mm; }
+.recibo__itens td { padding: 1.2mm 1mm; border-bottom: 0.4pt solid #e3d8de; }
+.recibo__baixo { display: flex; justify-content: space-between; gap: 10mm; margin-top: 3mm; }
+.recibo__sub { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #8b687e; font-weight: 600; margin-bottom: 1mm; }
+.recibo__pags { font-size: 9.5pt; }
+.recibo__tot { width: 70mm !important; }
+.recibo__tot td { padding: 0.8mm 1mm; }
+.recibo__total td { font-size: 13pt; font-weight: 700; color: #2b2026; border-top: 1pt solid #2b2026; padding-top: 1.5mm; }
+.recibo__obs { margin-top: 2mm; font-size: 9pt; color: #444; }
+.recibo__rodape { display: flex; justify-content: space-between; gap: 8mm; margin-top: 4mm; padding-top: 2mm; border-top: 0.6pt solid #ccc; font-size: 8.5pt; color: #555; }
+.recibo__via { font-weight: 600; color: #2b2026; white-space: nowrap; text-transform: uppercase; letter-spacing: .08em; font-size: 7.5pt; }
+.recibo__corte { margin: 8mm 0; border-top: 0.8pt dashed #999; text-align: center; font-size: 7.5pt; color: #999; line-height: 0; }
+.recibo__corte { padding-top: 0; }
+@media print { .recibo { break-inside: avoid; } }
+.relatorio-a4 { margin: 0 auto; }

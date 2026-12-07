@@ -393,6 +393,34 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .tabs button svg { width: 15px; height: 15px; vertical-align: -2px; margin-right: 3px; }
 .tabs .count { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 9px; background: #e9dbe3; color: var(--plum-900); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
 
+/* Comprovante em impressora comum (A4) */
+.recibo { width: 186mm; font-family: Jost, Arial, sans-serif; color: #222; font-size: 10.5pt; line-height: 1.35; }
+.recibo__topo { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; border-bottom: 1.5pt solid #2b2026; padding-bottom: 3mm; font-size: 9pt; color: #444; }
+.recibo__loja { font-family: "Cormorant Garamond", Georgia, serif; font-size: 24pt; font-weight: 600; line-height: 1; color: #2b2026; margin-bottom: 1.5mm; }
+.recibo__num { text-align: right; white-space: nowrap; }
+.recibo__tit { text-transform: uppercase; letter-spacing: .12em; font-size: 8pt; color: #8b687e; font-weight: 600; }
+.recibo__n { font-size: 15pt; font-weight: 600; color: #2b2026; }
+.recibo__linha { display: flex; justify-content: space-between; margin: 2.5mm 0; font-size: 9.5pt; }
+.recibo__aviso { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #777; border: 0.6pt solid #aaa; border-radius: 1mm; padding: 0.3mm 1.5mm; }
+.recibo__cancelada { text-align: center; font-weight: 700; font-size: 13pt; color: #a02336; border: 1.2pt solid #a02336; padding: 1mm; margin: 2mm 0; letter-spacing: .1em; }
+.recibo table { width: 100%; border-collapse: collapse; }
+.recibo td.r, .recibo th.r { text-align: right; white-space: nowrap; }
+.recibo__itens th { text-align: left; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #8b687e; font-weight: 600; border-bottom: 0.6pt solid #bbb; padding: 1.2mm 1mm; }
+.recibo__itens td { padding: 1.2mm 1mm; border-bottom: 0.4pt solid #e3d8de; }
+.recibo__baixo { display: flex; justify-content: space-between; gap: 10mm; margin-top: 3mm; }
+.recibo__sub { font-size: 7.5pt; text-transform: uppercase; letter-spacing: .08em; color: #8b687e; font-weight: 600; margin-bottom: 1mm; }
+.recibo__pags { font-size: 9.5pt; }
+.recibo__tot { width: 70mm !important; }
+.recibo__tot td { padding: 0.8mm 1mm; }
+.recibo__total td { font-size: 13pt; font-weight: 700; color: #2b2026; border-top: 1pt solid #2b2026; padding-top: 1.5mm; }
+.recibo__obs { margin-top: 2mm; font-size: 9pt; color: #444; }
+.recibo__rodape { display: flex; justify-content: space-between; gap: 8mm; margin-top: 4mm; padding-top: 2mm; border-top: 0.6pt solid #ccc; font-size: 8.5pt; color: #555; }
+.recibo__via { font-weight: 600; color: #2b2026; white-space: nowrap; text-transform: uppercase; letter-spacing: .08em; font-size: 7.5pt; }
+.recibo__corte { margin: 8mm 0; border-top: 0.8pt dashed #999; text-align: center; font-size: 7.5pt; color: #999; line-height: 0; }
+.recibo__corte { padding-top: 0; }
+@media print { .recibo { break-inside: avoid; } }
+.relatorio-a4 { margin: 0 auto; }
+
 </style>
 </head>
 <body>
@@ -922,7 +950,8 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
       instagram: "@movaactiion",
       rodape: "Obrigada pela preferência! Trocas em até 30 dias com a etiqueta e este comprovante.",
     },
-    cupom: { largura: 80, auto: false, vias: 1 },
+    // largura: "a4" (impressora comum) | 80 | 58 (térmica, em mm)
+    cupom: { largura: "a4", auto: false, vias: 1 },
     taxas: { dinheiro: 0, pix: 0, debito: 1.5, credito: 3.2, creditoParcelado: 4.9, fiado: 0 },
     parcelasMax: 6,
     tamanhos: ["PP", "P", "M", "G", "GG", "U"],
@@ -1294,8 +1323,45 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
   L.comprasCliente = (clienteId) => L.vendas().filter((v) => v.clienteId === clienteId);
 
   // ---------------- Cupom (comprovante não fiscal) ----------------
+  /** Comprovante para impressora comum (folha A4): ocupa meia folha, com espaço para a 2ª via embaixo */
+  L.cupomA4HTML = (v, via = "") => {
+    const lj = L.cfg().loja;
+    const cli = v.clienteId ? L.cliente(v.clienteId) : null;
+    const pecas = v.itens.reduce((s, it) => s + it.qtd, 0);
+    const vale = v.clienteId && v.pagamentos.some((p) => p.forma === "vale") ? L.creditoVale(v.clienteId) : null;
+    const contato = [lj.endereco, lj.cidade].filter(Boolean).join(" · ");
+    const contato2 = [lj.telefone, lj.instagram, lj.documento ? `CNPJ/CPF ${lj.documento}` : ""].filter(Boolean).join(" · ");
+    return `<div class="recibo">
+      <div class="recibo__topo">
+        <div><div class="recibo__loja">${U.esc(lj.nome)}</div>
+          ${lj.razao ? `<div>${U.esc(lj.razao)}</div>` : ""}${contato ? `<div>${U.esc(contato)}</div>` : ""}${contato2 ? `<div>${U.esc(contato2)}</div>` : ""}</div>
+        <div class="recibo__num"><div class="recibo__tit">Comprovante de venda</div><div class="recibo__n">Nº ${v.numero}</div><div>${U.fmtDateTime(v.data)}</div></div>
+      </div>
+      <div class="recibo__linha"><span>${cli ? `Cliente: <b>${U.esc(cli.nome)}</b>${cli.telefone ? ` · ${U.esc(cli.telefone)}` : ""}` : "&nbsp;"}</span><span class="recibo__aviso">Não é documento fiscal</span></div>
+      ${v.status === "cancelada" ? `<div class="recibo__cancelada">VENDA CANCELADA</div>` : ""}
+      <table class="recibo__itens"><thead><tr><th>Peça</th><th>Cor / tamanho</th><th class="r">Qtd.</th><th class="r">Unitário</th><th class="r">Total</th></tr></thead><tbody>
+        ${v.itens.map((it) => `<tr><td>${U.esc(it.nome)}${it.qtd < 0 ? " <b>(devolução)</b>" : ""}</td><td>${U.esc([it.cor, it.tamanho].filter(Boolean).join(" · "))}</td>
+          <td class="r">${it.qtd}</td><td class="r">${U.money(it.preco)}</td><td class="r">${U.money(it.qtd * it.preco)}</td></tr>`).join("")}
+      </tbody></table>
+      <div class="recibo__baixo">
+        <div class="recibo__pags"><div class="recibo__sub">Pagamento</div>
+          ${v.pagamentos.map((p) => `<div>${U.esc(p.valor < 0 ? (p.forma === "vale" ? "Vale-troca gerado" : `Devolvido (${L.forma(p.forma).curto})`) : L.forma(p.forma).nome)}${p.parcelas > 1 ? ` em ${p.parcelas}x` : ""}: <b>${U.money(Math.abs(p.valor))}</b></div>`).join("")}
+          ${v.troco ? `<div>Troco: <b>${U.money(v.troco)}</b></div>` : ""}
+          ${vale != null ? `<div>Saldo de vale-troca: <b>${U.money(vale)}</b></div>` : ""}</div>
+        <table class="recibo__tot">
+          <tr><td>${pecas} peça(s) · Subtotal</td><td class="r">${U.money(v.subtotal)}</td></tr>
+          ${v.desconto ? `<tr><td>Desconto</td><td class="r">− ${U.money(v.desconto)}</td></tr>` : ""}
+          <tr class="recibo__total"><td>${v.total < 0 ? "A devolver" : "Total"}</td><td class="r">${U.money(Math.abs(v.total))}</td></tr>
+        </table>
+      </div>
+      ${v.obs ? `<div class="recibo__obs">${U.esc(v.obs)}</div>` : ""}
+      <div class="recibo__rodape"><span>${U.esc(lj.rodape)}</span>${via ? `<span class="recibo__via">${via}</span>` : ""}</div>
+    </div>`;
+  };
+
   L.cupomHTML = (v) => {
     const c = L.cfg();
+    if (c.cupom.largura === "a4") return L.cupomA4HTML(v);
     const lj = c.loja;
     const cli = v.clienteId ? L.cliente(v.clienteId) : null;
     const linhas = v.itens.map((it) => `
@@ -1335,8 +1401,30 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
   L.imprimirCupom = (v) => {
     const c = L.cfg();
     const vias = Math.max(1, c.cupom.vias || 1);
+    if (c.cupom.largura === "a4") {
+      // 1 via = meia folha; 2 vias = via da loja e via da cliente na mesma folha, com linha de corte
+      const html = vias > 1 ? `${L.cupomA4HTML(v, "Via da loja")}<div class="recibo__corte">✂ corte aqui</div>${L.cupomA4HTML(v, "Via da cliente")}` : L.cupomA4HTML(v);
+      U.print(html, "size: A4; margin: 12mm");
+      return;
+    }
     const html = Array.from({ length: vias }, () => L.cupomHTML(v)).join('<div style="page-break-after:always"></div>');
     U.print(html, `size: ${c.cupom.largura}mm auto; margin: 0`);
+  };
+
+  /** Texto do comprovante para mandar no WhatsApp */
+  L.textoWhats = (v) => {
+    const lj = L.cfg().loja;
+    const cli = v.clienteId ? L.cliente(v.clienteId) : null;
+    const vale = v.clienteId && v.pagamentos.some((p) => p.forma === "vale") ? L.creditoVale(v.clienteId) : null;
+    return `*${lj.nome}*\n${cli ? `Oi, ${cli.nome.split(" ")[0]}! ` : ""}Segue o comprovante da sua compra 💜\n\n` +
+      `*Venda nº ${v.numero}* — ${U.fmtDateTime(v.data)}${v.status === "cancelada" ? " (CANCELADA)" : ""}\n` +
+      v.itens.map((i) => `${i.qtd}x ${i.nome} ${[i.cor, i.tamanho].filter(Boolean).join(" ")}${i.qtd < 0 ? " (devolução)" : ""} — ${U.money(i.qtd * i.preco)}`).join("\n") +
+      (v.desconto ? `\nDesconto: −${U.money(v.desconto)}` : "") +
+      `\n*${v.total < 0 ? "A devolver" : "Total"}: ${U.money(Math.abs(v.total))}*\n` +
+      v.pagamentos.map((p) => `${p.valor < 0 ? (p.forma === "vale" ? "Vale-troca gerado" : `Devolvido (${L.forma(p.forma).curto})`) : L.forma(p.forma).nome}${p.parcelas > 1 ? ` ${p.parcelas}x` : ""}: ${U.money(Math.abs(p.valor))}`).join("\n") +
+      (v.troco ? `\nTroco: ${U.money(v.troco)}` : "") +
+      (vale != null ? `\nSaldo de vale-troca: ${U.money(vale)}` : "") +
+      `\n\n${lj.rodape}${lj.instagram ? `\n${lj.instagram}` : ""}\n_Comprovante não fiscal_`;
   };
 
   // ---------------- Backup ----------------
@@ -2564,23 +2652,19 @@ App.views.painel = {
 
   function vendaConcluida(venda) {
     const cli = venda.clienteId ? Loja.cliente(venda.clienteId) : null;
-    const texto = () => {
-      const lj = Loja.cfg().loja;
-      return `*${lj.nome}* — Venda nº ${venda.numero} (${U.fmtDateTime(venda.data)})\n\n` +
-        venda.itens.map((i) => `${i.qtd}x ${i.nome} ${[i.cor, i.tamanho].filter(Boolean).join(" ")} — ${U.money(i.qtd * i.preco)}`).join("\n") +
-        (venda.desconto ? `\nDesconto: −${U.money(venda.desconto)}` : "") +
-        `\n*Total: ${U.money(venda.total)}*\n` +
-        venda.pagamentos.map((p) => `${Loja.forma(p.forma).nome}${p.parcelas > 1 ? ` ${p.parcelas}x` : ""}: ${U.money(p.valor)}`).join("\n") +
-        `\n\n${lj.rodape}`;
-    };
     U.modal({
       title: `Venda nº ${venda.numero} concluída`,
       body: `<div class="big-total">${venda.troco ? `<div class="bt-lbl">Troco</div><div class="val" style="color:var(--ok)">${U.money(venda.troco)}</div>`
         : `<div class="bt-lbl">${venda.total < 0 ? "Devolvido" : "Total"}</div><div class="val">${U.money(Math.abs(venda.total))}</div>`}</div>`,
       foot: `<button class="btn" data-imp>${U.icon("print")} Imprimir comprovante</button>
-        ${cli && cli.telefone ? `<a class="btn" target="_blank" rel="noopener" href="${U.waLink(cli.telefone, texto())}">${U.icon("whats")} Enviar no WhatsApp</a>` : ""}
+        ${cli && cli.telefone ? `<a class="btn" target="_blank" rel="noopener" href="${U.waLink(cli.telefone, Loja.textoWhats(venda))}">${U.icon("whats")} Enviar no WhatsApp de ${U.esc(cli.nome.split(" ")[0])}</a>`
+          : `<button class="btn" data-wpp>${U.icon("whats")} Enviar no WhatsApp</button>`}
         <button class="btn btn--brand" data-close autofocus>Nova venda</button>`,
-      onOpen: (mel) => { U.on(mel, "click", "[data-imp]", () => Loja.imprimirCupom(venda)); setTimeout(() => mel.querySelector(".btn--brand").focus(), 40); },
+      onOpen: (mel) => {
+        U.on(mel, "click", "[data-imp]", () => Loja.imprimirCupom(venda));
+        U.on(mel, "click", "[data-wpp]", () => App.enviarWhats(venda));
+        setTimeout(() => mel.querySelector(".btn--brand").focus(), 40);
+      },
       onClose: () => { const b = U.$("#pdvBusca"); b && b.focus(); },
     });
   }
@@ -2697,7 +2781,7 @@ App.views.painel = {
     const lj = Loja.cfg().loja;
     const larg = Loja.cfg().cupom.largura;
     const lin = (a, b) => `<tr><td>${a}</td><td class="r">${b}</td></tr>`;
-    return `<div class="cupom" style="width:${larg === 58 ? 48 : 72}mm;padding:2mm ${larg === 58 ? 2 : 4}mm">
+    return `<div class="cupom ${larg === "a4" ? "relatorio-a4" : ""}" style="width:${larg === 58 ? 48 : larg === "a4" ? 110 : 72}mm;padding:2mm ${larg === 58 ? 2 : 4}mm;${larg === "a4" ? "font-size:13px" : ""}">
       <div class="c loja">${U.esc(lj.nome)}</div><hr>
       <div class="c b">${cx.fechamento ? "FECHAMENTO" : "RESUMO PARCIAL"} DE CAIXA Nº ${cx.numero}</div><hr>
       <table>${lin("Abertura", U.fmtDateTime(cx.abertura))}${cx.fechamento ? lin("Fechamento", U.fmtDateTime(cx.fechamento)) : ""}
@@ -2715,7 +2799,10 @@ App.views.painel = {
       ${cx.obsFechamento ? `<hr><div>Obs.: ${U.esc(cx.obsFechamento)}</div>` : ""}
       <hr><div class="c">Impresso em ${U.fmtDateTime(new Date())}</div><div class="c" style="margin-top:4mm">.</div></div>`;
   }
-  const imprimirRelatorio = (cx) => U.print(relatorioImpresso(cx), `size: ${Loja.cfg().cupom.largura}mm auto; margin: 0`);
+  const imprimirRelatorio = (cx) => {
+    const larg = Loja.cfg().cupom.largura;
+    U.print(relatorioImpresso(cx), larg === "a4" ? "size: A4; margin: 15mm" : `size: ${larg}mm auto; margin: 0`);
+  };
 
   async function movimento(tipo) {
     U.modal({
@@ -3949,6 +4036,32 @@ App.views.painel = {
     }
   }
 
+  /** Manda o comprovante pelo WhatsApp. Usa o telefone da cliente ou pergunta o número (e pode salvar no cadastro). */
+  App.enviarWhats = function (venda) {
+    const cli = venda.clienteId ? Loja.cliente(venda.clienteId) : null;
+    U.modal({
+      title: "Enviar comprovante no WhatsApp",
+      body: `<div class="stack">
+        <label class="field">WhatsApp da cliente (com DDD)<input class="input input--lg" id="wTel" inputmode="tel" value="${U.esc(cli ? cli.telefone || "" : "")}" placeholder="(88) 99999-9999"></label>
+        ${cli && !cli.telefone ? `<label class="check"><input type="checkbox" id="wSalvar" checked> Salvar este número no cadastro de ${U.esc(cli.nome)}</label>` : ""}
+        <p class="muted small" style="margin:0">O WhatsApp abre com o comprovante já escrito — é só apertar enviar. Se o computador não tiver WhatsApp, abre o WhatsApp Web.</p></div>`,
+      foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn--brand" id="wOk">${U.icon("whats")} Abrir WhatsApp</button>`,
+      onOpen: (m, close) => {
+        const go = async () => {
+          const tel = U.$("#wTel", m).value.trim();
+          const d = U.onlyDigits(tel);
+          if (d.length < 10 || d.length > 13) { U.toast("Digite o número com DDD, ex.: (88) 99999-9999.", "bad"); return; }
+          window.open(U.waLink(tel, Loja.textoWhats(venda)), "_blank", "noopener");
+          const salvar = U.$("#wSalvar", m);
+          if (cli && salvar && salvar.checked) { cli.telefone = U.fmtPhone(tel); await DB.put("clientes", cli); }
+          close();
+        };
+        U.$("#wOk", m).addEventListener("click", go);
+        U.$("#wTel", m).addEventListener("keydown", (e) => e.key === "Enter" && go());
+      },
+    });
+  };
+
   App.detalheVenda = function (id) {
     const v = DB.get("vendas", id);
     if (!v) return;
@@ -3972,9 +4085,11 @@ App.views.painel = {
           ${v.pagamentos.map((p) => `<tr><td>${Loja.forma(p.forma).nome}${p.parcelas > 1 ? ` · ${p.parcelas}x` : ""}</td><td class="num">${U.money(p.valor)}</td></tr>`).join("")}
           ${v.troco ? `<tr><td>Troco</td><td class="num">${U.money(v.troco)}</td></tr>` : ""}</tbody></table></div>`,
       foot: `${v.status !== "cancelada" ? `<button class="btn btn--danger" id="canc" style="margin-right:auto">${U.icon("x")} Cancelar venda</button>` : ""}
+        <button class="btn" id="wpp">${U.icon("whats")} WhatsApp</button>
         <button class="btn btn--primary" id="imp">${U.icon("print")} Imprimir comprovante</button>`,
       onOpen: (m, close) => {
         U.$("#imp", m).addEventListener("click", () => Loja.imprimirCupom(v));
+        U.$("#wpp", m).addEventListener("click", () => App.enviarWhats(v));
         const c = U.$("#canc", m);
         if (c) c.addEventListener("click", async () => {
           if (!(await App.autorizar("cancelar a venda"))) return;
@@ -4509,9 +4624,11 @@ App.views.painel = {
               </div></div></div>
 
             <div class="card"><div class="card__head"><h2>Comprovante de venda</h2></div><div class="card__body stack">
-              <div class="row"><span>Largura do papel da impressora térmica:</span>
-                <div class="seg">${[80, 58].map((w) => `<button data-larg="${w}" class="${c.cupom.largura === w ? "on" : ""}">${w} mm</button>`).join("")}</div></div>
+              <div class="row"><span>Impressora do comprovante:</span>
+                <div class="seg">${[["a4", "Comum (folha A4)"], [80, "Térmica 80 mm"], [58, "Térmica 58 mm"]].map(([w, n]) => `<button data-larg="${w}" class="${c.cupom.largura === w ? "on" : ""}">${n}</button>`).join("")}</div></div>
+              ${c.cupom.largura === "a4" ? `<p class="muted small" style="margin:0">Na impressora comum o comprovante ocupa meia folha. Com <b>2 vias</b>, sai a via da loja e a via da cliente na mesma folha, com linha de corte. Dica: o mais prático é mandar pelo <b>WhatsApp</b> no fim da venda — não gasta papel.</p>` : ""}
               <label class="check"><input type="checkbox" id="cAuto" ${c.cupom.auto ? "checked" : ""}> Já deixar marcado "imprimir comprovante" ao finalizar a venda</label>
+              <div class="row" style="align-items:flex-end"><button class="btn" id="cTeste">${U.icon("print")} Imprimir comprovante de exemplo</button></div>
               <label class="field" style="max-width:220px">Vias por venda<select class="input" id="cVias">${[1, 2].map((n) => `<option ${c.cupom.vias === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
               <div class="alert alert--info small">O comprovante <b>não é cupom fiscal</b>. Se a loja precisar emitir NFC-e, é preciso um emissor autorizado (muitos bancos e maquininhas oferecem). Como MEI, a venda para consumidor final pessoa física normalmente dispensa nota — confirme com sua contadora.</div>
             </div></div>
@@ -4570,7 +4687,7 @@ App.views.painel = {
             <div class="card"><div class="card__head"><h2>Equipamentos</h2></div><div class="card__body small" style="line-height:1.6">
               <b>Leitor de código de barras:</b> qualquer leitor USB ou sem fio que funcione como teclado. É só bipar com a tela Vender aberta.<br>
               <b>Impressora de etiquetas:</b> térmica (Elgin L42 Pro, Argox OS-214, Zebra…) instalada no Windows com o tamanho do rolo; ou impressora comum com folha A4 de etiquetas.<br>
-              <b>Impressora de comprovante:</b> térmica 80 mm ou 58 mm (Elgin i9, Epson TM-T20, Bematech…) ou qualquer impressora.<br>
+              <b>Comprovante:</b> pelo WhatsApp (sem papel) ou em qualquer impressora comum (meia folha A4). Térmica 80/58 mm é opcional.<br>
               Na janela de impressão do Chrome: escolha a impressora, <b>Margens: Nenhuma</b>, <b>Escala: 100%</b> e desmarque <b>Cabeçalhos e rodapés</b>.
             </div></div>
           </div>
@@ -4583,7 +4700,12 @@ App.views.painel = {
         U.toast("Dados da loja salvos.", "ok");
       };
       U.$$("[data-l]", el).forEach((i) => i.addEventListener("change", salvarLoja));
-      U.on(el, "click", "[data-larg]", (e, t) => { Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, largura: +t.dataset.larg } }); App.rerender(); });
+      U.on(el, "click", "[data-larg]", (e, t) => { const w = t.dataset.larg; Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, largura: w === "a4" ? "a4" : +w } }); App.rerender(); });
+      U.$("#cTeste", el).addEventListener("click", () => {
+        const ult = Loja.vendas()[0];
+        Loja.imprimirCupom(ult || { numero: 0, data: U.now(), itens: [{ nome: "Legging Exemplo", cor: "Preto", tamanho: "M", qtd: 1, preco: 139.9 }, { nome: "Top Exemplo", cor: "Preto", tamanho: "M", qtd: 1, preco: 99.9 }],
+          subtotal: 239.8, desconto: 0, total: 239.8, pagamentos: [{ forma: "pix", valor: 239.8, parcelas: 1 }], troco: 0, status: "concluida", obs: "" });
+      });
       U.$("#cAuto", el).addEventListener("change", (e) => Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, auto: e.target.checked } }));
       U.$("#cVias", el).addEventListener("change", (e) => Loja.salvarCfg({ cupom: { ...Loja.cfg().cupom, vias: +e.target.value } }));
       U.$$("[data-tx]", el).forEach((i) => i.addEventListener("change", () => {

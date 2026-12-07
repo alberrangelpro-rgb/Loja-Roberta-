@@ -75,7 +75,11 @@ O painel avisa quando o último backup tem mais de 7 dias.
 - **Leitor de código de barras**: qualquer leitor USB/sem fio que funcione "como teclado". Não precisa configurar.
 - **Impressora de etiquetas**: térmica (Elgin L42 Pro, Argox, Zebra…) instalada no Windows com o tamanho do rolo,
   ou impressora comum com folha A4 de etiquetas.
-- **Impressora de comprovante**: térmica de 80 mm ou 58 mm (escolha a largura em Configurações).
+- **Comprovante**: não precisa de impressora térmica. No fim da venda, **Enviar no WhatsApp** manda o comprovante
+  já escrito (se a cliente não tiver número cadastrado, o sistema pergunta e pode salvar). Para papel, ele sai em
+  **qualquer impressora comum** ocupando meia folha A4 — com 2 vias, sai a via da loja e a da cliente na mesma folha.
+  Também dá para reenviar ou reimprimir depois pela tela **Vendas**. Se um dia comprar uma térmica, escolha 80 ou 58 mm
+  em Configurações → Comprovante.
 - Na janela de impressão do Chrome use: **Margens: Nenhuma**, **Escala: 100%** e desmarque **Cabeçalhos e rodapés**.
   Se a impressão inteira sair deslocada, use o "Ajuste fino de todas"; se for só uma etiqueta, clique nela na prévia e ajuste só ela.
 

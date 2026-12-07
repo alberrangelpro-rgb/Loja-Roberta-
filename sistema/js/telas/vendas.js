@@ -16,6 +16,32 @@
     }
   }
 
+  /** Manda o comprovante pelo WhatsApp. Usa o telefone da cliente ou pergunta o número (e pode salvar no cadastro). */
+  App.enviarWhats = function (venda) {
+    const cli = venda.clienteId ? Loja.cliente(venda.clienteId) : null;
+    U.modal({
+      title: "Enviar comprovante no WhatsApp",
+      body: `<div class="stack">
+        <label class="field">WhatsApp da cliente (com DDD)<input class="input input--lg" id="wTel" inputmode="tel" value="${U.esc(cli ? cli.telefone || "" : "")}" placeholder="(88) 99999-9999"></label>
+        ${cli && !cli.telefone ? `<label class="check"><input type="checkbox" id="wSalvar" checked> Salvar este número no cadastro de ${U.esc(cli.nome)}</label>` : ""}
+        <p class="muted small" style="margin:0">O WhatsApp abre com o comprovante já escrito — é só apertar enviar. Se o computador não tiver WhatsApp, abre o WhatsApp Web.</p></div>`,
+      foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn--brand" id="wOk">${U.icon("whats")} Abrir WhatsApp</button>`,
+      onOpen: (m, close) => {
+        const go = async () => {
+          const tel = U.$("#wTel", m).value.trim();
+          const d = U.onlyDigits(tel);
+          if (d.length < 10 || d.length > 13) { U.toast("Digite o número com DDD, ex.: (88) 99999-9999.", "bad"); return; }
+          window.open(U.waLink(tel, Loja.textoWhats(venda)), "_blank", "noopener");
+          const salvar = U.$("#wSalvar", m);
+          if (cli && salvar && salvar.checked) { cli.telefone = U.fmtPhone(tel); await DB.put("clientes", cli); }
+          close();
+        };
+        U.$("#wOk", m).addEventListener("click", go);
+        U.$("#wTel", m).addEventListener("keydown", (e) => e.key === "Enter" && go());
+      },
+    });
+  };
+
   App.detalheVenda = function (id) {
     const v = DB.get("vendas", id);
     if (!v) return;
@@ -39,9 +65,11 @@
           ${v.pagamentos.map((p) => `<tr><td>${Loja.forma(p.forma).nome}${p.parcelas > 1 ? ` · ${p.parcelas}x` : ""}</td><td class="num">${U.money(p.valor)}</td></tr>`).join("")}
           ${v.troco ? `<tr><td>Troco</td><td class="num">${U.money(v.troco)}</td></tr>` : ""}</tbody></table></div>`,
       foot: `${v.status !== "cancelada" ? `<button class="btn btn--danger" id="canc" style="margin-right:auto">${U.icon("x")} Cancelar venda</button>` : ""}
+        <button class="btn" id="wpp">${U.icon("whats")} WhatsApp</button>
         <button class="btn btn--primary" id="imp">${U.icon("print")} Imprimir comprovante</button>`,
       onOpen: (m, close) => {
         U.$("#imp", m).addEventListener("click", () => Loja.imprimirCupom(v));
+        U.$("#wpp", m).addEventListener("click", () => App.enviarWhats(v));
         const c = U.$("#canc", m);
         if (c) c.addEventListener("click", async () => {
           if (!(await App.autorizar("cancelar a venda"))) return;
