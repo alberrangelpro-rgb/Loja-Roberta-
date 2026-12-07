@@ -15,6 +15,7 @@
   const limparPos = () => { pos = posVazio(); salvarPos(); };
   const temPos = () => Object.keys(pos.fixos).length || pos.bloq.length || Object.keys(pos.ajuste).length;
   let sel = null; // etiqueta selecionada na prévia
+  const varDe = (chave) => chave.slice(0, chave.lastIndexOf("#"));
 
   // Medidas em mm. pagL/pagA = página; cols × lins etiquetas; mTopo/mEsq = margens; gapX/gapY = espaço entre etiquetas
   const PRESETS = {
@@ -77,11 +78,11 @@
     const porPag = Math.max(1, L.cols * L.lins);
     const itens = [];
     const fonte = teste ? fila.slice(0, 1).map((f) => ({ ...f, qtd: 1 })) : fila;
-    for (const f of fonte) {
+    fonte.forEach((f, n) => {
       const a = Loja.variante(f.varianteId);
-      if (!a) continue;
-      for (let i = 0; i < f.qtd; i++) itens.push({ ...a, chave: `${f.varianteId}#${i}` });
-    }
+      if (!a) return;
+      for (let i = 0; i < f.qtd; i++) itens.push({ ...a, chave: `${f.varianteId}#${i}`, num: f.qtd > 1 ? `${n + 1}.${i + 1}` : `${n + 1}`, de: f.qtd, k: i + 1 });
+    });
     const ocupado = new Map();
     const usarPos = !teste && porPag > 1;
     const pular = usarPos ? Math.min(porPag - 1, Math.max(0, c.pular | 0)) : 0;
@@ -120,7 +121,8 @@
         const y = L.mTopo + lin * (L.etqA + L.gapY) + (c.deslocY || 0) + (aj.dy || 0);
         const caixa = `left:${x}mm;top:${y}mm;width:${L.etqL}mm;height:${L.etqA}mm`;
         if (it) {
-          html += `<div class="lbl ${previa && sel === it.chave ? "sel" : ""}" ${previa ? `data-inst="${it.chave}" data-slot="${slot}" title="Clique para escolher outro lugar para esta etiqueta"` : ""} style="${caixa};padding:${pad}mm">${etiquetaHTML(it, L, c.campos)}</div>`;
+          const cls = !previa || !sel ? "" : sel === it.chave ? "sel" : varDe(sel) === varDe(it.chave) ? "irma" : "";
+          html += `<div class="lbl ${cls}" ${previa ? `data-inst="${it.chave}" data-slot="${slot}" title="Nº ${it.num} da fila · clique para ajustar esta etiqueta"` : ""} style="${caixa};padding:${pad}mm">${previa ? `<span class="lbl-num">${it.num}</span>` : ""}${etiquetaHTML(it, L, c.campos)}</div>`;
         } else if (previa && porPag > 1) {
           const usado = d.bloq.has(slot);
           html += `<div class="slot ${usado ? "usado" : ""}" data-slot="${slot}" style="${caixa}" title="${sel ? "Mover a etiqueta selecionada para cá" : usado ? "Espaço marcado como já usado — clique para liberar" : "Clique para marcar como já usado"}">${usado ? "já usada" : ""}</div>`;
@@ -177,13 +179,13 @@
       const desenharFila = () => {
         fila = fila.filter((f) => Loja.variante(f.varianteId));
         const total = fila.reduce((s, f) => s + f.qtd, 0);
-        U.$("#eFila", el).innerHTML = fila.length ? `<table class="t compact"><thead><tr><th>Peça</th><th>Variação</th><th class="num">Preço</th><th class="num">Qtd.</th><th></th></tr></thead><tbody>
+        U.$("#eFila", el).innerHTML = fila.length ? `<table class="t compact fila-etq"><thead><tr><th class="center">Nº</th><th>Peça</th><th>Variação</th><th class="num">Preço</th><th class="num">Qtd.</th><th></th></tr></thead><tbody>
           ${fila.map((f, i) => {
             const { p, v } = Loja.variante(f.varianteId);
-            return `<tr><td>${U.esc(p.nome)}<div class="muted small mono">${U.esc(v.codigo)}</div></td><td>${U.esc(Loja.descVar(v))}</td><td class="num">${U.money(Loja.precoVar(p, v))}</td>
+            return `<tr data-fi="${i}" title="Clique para ver esta etiqueta na folha"><td class="center"><span class="fila-num">${i + 1}</span></td><td>${U.esc(p.nome)}<div class="muted small mono">${U.esc(v.codigo)}</div></td><td>${U.esc(Loja.descVar(v))}</td><td class="num">${U.money(Loja.precoVar(p, v))}</td>
               <td class="num"><input class="input num" data-qf="${i}" value="${f.qtd}" inputmode="numeric" style="width:64px;margin-left:auto"></td>
               <td><button class="iconbtn" data-rmf="${i}">${U.icon("x")}</button></td></tr>`;
-          }).join("")}</tbody><tfoot><tr><td colspan="3">Total</td><td class="num">${total}</td><td></td></tr></tfoot></table>`
+          }).join("")}</tbody><tfoot><tr><td colspan="4">Total</td><td class="num">${total}</td><td></td></tr></tfoot></table>`
           : `<div class="empty"><b>Fila vazia</b>Busque a peça no campo acima e clique no tamanho (ou em "+ todas as cores/tamanhos"). Também dá para bipar, ou use o botão "Etiquetas" na ficha da peça. Depois de uma entrada de mercadoria o sistema oferece imprimir as etiquetas.</div>`;
         salvarFila();
         desenharPrevia();
@@ -214,6 +216,7 @@
         const box = U.$("#ePrev", el);
         desenharPainelPos(r);
         if (!r.total) {
+          marcarFila();
           // mostra exemplo
           const exemplo = { p: { nome: "Legging Isabela", ref: "MV0001", preco: 210 }, v: { cor: "Preto", tamanho: "M", codigo: "20000001" } };
           const L = layout(c);
@@ -224,11 +227,35 @@
           return;
         }
         box.innerHTML = r.html;
+        marcarFila();
+        if (rolarAteSel) { rolarAteSel = false; const s2 = U.$(".lbl.sel", box); if (s2) s2.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
         const zoom = Math.min(r.L.pagL > 100 ? 1 : 2.5, (box.clientWidth - 40) / (r.L.pagL * 3.78));
-        U.$$(".lbl-page", box).slice(0, 30).forEach((pg) => (pg.style.zoom = zoom.toFixed(2)));
+        U.$$(".lbl-page", box).slice(0, 30).forEach((pg) => { pg.style.zoom = zoom.toFixed(2); pg.style.setProperty("--bz", (1 / zoom).toFixed(3)); });
         U.$$(".lbl-page", box).slice(30).forEach((pg) => pg.remove());
         U.$("#eInfo", el).textContent = `${r.total} etiqueta(s) · ${r.paginas} ${r.L.pagA > 100 ? "folha(s)" : "página(s)"}${r.paginas > 30 ? " (prévia das 30 primeiras)" : ""}`;
       };
+
+      // Destaca na fila a linha da etiqueta selecionada
+      let rolarAteSel = false;
+      let trocando = false; // próximo clique numa etiqueta troca as duas de lugar
+      const marcarFila = () => {
+        const v = sel ? varDe(sel) : null;
+        U.$$("#eFila tr[data-fi]", el).forEach((tr) => tr.classList.toggle("sel", !!v && fila[+tr.dataset.fi]?.varianteId === v));
+      };
+      U.on(el, "click", "#eFila tr[data-fi]", (e, tr) => {
+        if (e.target.closest("input,button")) return;
+        const f = fila[+tr.dataset.fi];
+        if (!f) return;
+        // clicando de novo na mesma linha, passa para a próxima etiqueta dela (quando tem mais de uma)
+        let k = 0;
+        if (sel && varDe(sel) === f.varianteId) {
+          k = +sel.slice(sel.lastIndexOf("#") + 1) + 1;
+          if (k >= f.qtd) { sel = null; desenharPrevia(); return; }
+        }
+        sel = `${f.varianteId}#${k}`;
+        rolarAteSel = true;
+        desenharPrevia();
+      });
 
       // Painel do ajuste individual
       const desenharPainelPos = (r) => {
@@ -240,7 +267,7 @@
         if (sel && !itSel) sel = null;
         if (!itSel) {
           painel.innerHTML = `<div class="alert alert--info small">${U.icon("tag")}<div>
-            <b>Ajustar uma etiqueta só:</b> clique nela na prévia.${multi ? " Clique num espaço vazio da folha para marcar como <b>já usado</b>." : ""}
+            <b>Ajustar uma etiqueta só:</b> clique nela na prévia ou na linha dela na fila (o número é o mesmo nos dois lugares).${multi ? " Clique num espaço vazio da folha para marcar como <b>já usado</b>." : ""}
             ${temPos() ? `<br><button class="linkbtn" data-pos="limpar">Desfazer todos os ajustes individuais</button>` : ""}</div></div>`;
           return;
         }
@@ -248,15 +275,16 @@
         const idx = slotSel % porPag;
         const aj = pos.ajuste[sel] || {};
         painel.innerHTML = `<div class="card" style="box-shadow:none;border-color:var(--mauve)"><div class="card__body stack" style="gap:10px">
-          <div class="row"><b>${U.esc(itSel.p.nome)}</b><span class="muted">${U.esc(Loja.descVar(itSel.v))}</span><span class="spacer"></span>
+          <div class="row"><span class="fila-num on">${itSel.num}</span><b>${U.esc(itSel.p.nome)}</b><span class="muted">${U.esc(Loja.descVar(itSel.v))}${itSel.de > 1 ? ` · etiqueta ${itSel.k} de ${itSel.de}` : ""}</span><span class="spacer"></span>
             <button class="iconbtn" data-pos="fechar" title="Cancelar seleção">${U.icon("x")}</button></div>
           ${multi ? `<div class="small">Está na <b>folha ${Math.floor(slotSel / porPag) + 1}</b>, linha ${Math.floor(idx / r.L.cols) + 1}, coluna ${(idx % r.L.cols) + 1}.
-            <b>Clique no lugar da folha onde ela deve sair</b> (se tiver outra etiqueta lá, elas trocam de lugar).</div>` : ""}
+            ${trocando ? `<b>Agora clique na etiqueta com que ela vai trocar de lugar.</b>` : `Para mudar de lugar, <b>clique num espaço vazio da folha</b> ou use “Trocar de lugar”.`}</div>` : ""}
           <div class="row">
             <label class="field" style="width:130px">Mover só esta → (mm)<input class="input num" id="pDx" value="${String(aj.dx || 0).replace(".", ",")}" inputmode="decimal"></label>
             <label class="field" style="width:130px">Mover só esta ↓ (mm)<input class="input num" id="pDy" value="${String(aj.dy || 0).replace(".", ",")}" inputmode="decimal"></label>
             <span class="spacer"></span>
             ${multi ? `<button class="btn btn--sm" data-pos="usado" title="Use se este adesivo da folha já foi usado ou está estragado">Este lugar da folha já foi usado</button>` : ""}
+            ${multi && r.total > 1 ? `<button class="btn btn--sm ${trocando ? "btn--primary" : ""}" data-pos="trocar">${trocando ? "Cancelar troca" : "Trocar de lugar com outra"}</button>` : ""}
             <button class="btn btn--sm" data-pos="normal">Voltar ao normal</button>
           </div></div></div>`;
       };
@@ -270,21 +298,23 @@
       U.on(el, "click", "[data-pos]", (e, t) => {
         const a = t.dataset.pos;
         if (a === "limpar") { limparPos(); sel = null; U.toast("Ajustes individuais desfeitos."); }
-        else if (a === "fechar") sel = null;
+        else if (a === "fechar") { sel = null; trocando = false; }
+        else if (a === "trocar") { trocando = !trocando; desenharPrevia(); return; }
         else if (a === "normal" && sel) { delete pos.fixos[sel]; delete pos.ajuste[sel]; salvarPos(); sel = null; }
         else if (a === "usado" && sel) {
           const r = paginasHTML(conf(), { previa: true });
           for (const [s2, it] of r.d.ocupado) if (it.chave === sel && !pos.bloq.includes(s2)) pos.bloq.push(s2);
           delete pos.fixos[sel]; salvarPos(); sel = null;
         }
+        trocando = false;
         desenharPrevia();
       });
       U.on(el, "click", "#ePrev [data-slot]", (e, t) => {
         const slot = +t.dataset.slot;
         const inst = t.dataset.inst;
         if (inst) {
-          if (!sel || sel === inst) { sel = sel === inst ? null : inst; desenharPrevia(); return; }
-          // troca a selecionada com esta
+          if (!sel || sel === inst || !trocando) { sel = sel === inst ? null : inst; trocando = false; desenharPrevia(); return; }
+          // modo troca: a selecionada troca de lugar com esta
           const r = paginasHTML(conf(), { previa: true });
           let slotSel = null;
           for (const [s2, it] of r.d.ocupado) if (it.chave === sel) slotSel = s2;
@@ -298,7 +328,7 @@
           // quem estava fixado nesse espaço volta para a ordem normal
           for (const k of Object.keys(pos.fixos)) if (pos.fixos[k] === slot) delete pos.fixos[k];
         }
-        sel = null; salvarPos(); desenharPrevia();
+        sel = null; trocando = false; salvarPos(); desenharPrevia();
       });
 
       const atualizarConf = (fn) => { const c = conf(); fn(c); salvarConf(c); setTimeout(() => { desenharConf(); desenharPrevia(); }, 0); };

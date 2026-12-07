@@ -302,7 +302,16 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .lbl-page { position: relative; overflow: hidden; }
 .label-preview-wrap [data-inst] { cursor: pointer; }
 .label-preview-wrap [data-inst]:hover { background: #faf3f7; }
-.label-preview-wrap .lbl.sel { background: #f3e9ef; outline: 2px solid var(--mauve); z-index: 2; }
+.label-preview-wrap .lbl.sel { background: #f3e9ef; outline: calc(3px * var(--bz, 1)) solid var(--mauve); box-shadow: 0 0 0 calc(7px * var(--bz, 1)) rgba(139,104,126,.3); z-index: 2; }
+.label-preview-wrap .lbl.irma { outline: calc(2px * var(--bz, 1)) dashed var(--mauve); }
+.lbl-num { position: absolute; top: calc(2px * var(--bz, 1)); left: calc(2px * var(--bz, 1)); min-width: calc(18px * var(--bz, 1)); height: calc(18px * var(--bz, 1)); padding: 0 calc(4px * var(--bz, 1)); border-radius: calc(9px * var(--bz, 1)); background: #e9dbe3; color: var(--plum-900); font: 600 calc(11px * var(--bz, 1))/calc(18px * var(--bz, 1)) Jost, sans-serif; text-align: center; z-index: 3; box-shadow: 0 0 0 calc(1px * var(--bz, 1)) #fff; }
+.lbl.sel .lbl-num { background: var(--mauve); color: #fff; }
+.fila-num { display: inline-block; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #e9dbe3; color: var(--plum-900); font-size: 12px; font-weight: 600; line-height: 22px; text-align: center; }
+.fila-etq tr[data-fi] { cursor: pointer; }
+.fila-etq tr[data-fi]:hover td { background: #faf3f7; }
+.fila-etq tr.sel td { background: #f3e9ef; }
+.fila-etq tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--mauve); }
+.fila-etq tr.sel .fila-num, .card .fila-num.on { background: var(--mauve); color: #fff; }
 .slot { position: absolute; border: 1px dashed #e2d3db; border-radius: 1mm; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 3mm; color: #9a7f8f; }
 .slot:hover { background: #f3e9ef; border-color: var(--mauve); }
 .slot.usado { background: repeating-linear-gradient(45deg, #efe6eb 0 1.5mm, #fff 1.5mm 3mm); border-style: solid; }
