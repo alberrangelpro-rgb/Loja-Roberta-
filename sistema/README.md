@@ -39,7 +39,7 @@ Ou, com a pasta inteira:
 | **Troca** | Aperte **F8**, bipe a peça que voltou (ela volta para o estoque), aperte **F8** de novo e bipe a peça nova. O sistema calcula a diferença. Se sobrar valor para a cliente, devolva em dinheiro/Pix ou gere **vale-troca**. |
 | **Caixa** | Abertura, **sangria** (retirada), **suprimento** (reforço de troco), resumo por forma de pagamento e **fechamento** com conferência do dinheiro (mostra se sobrou ou faltou). |
 | **Produtos e estoque** | Cadastro com grade **cor × tamanho**, custo, estoque mínimo, código do fornecedor. Entrada, saída (defeito, brinde…), **inventário** e histórico de tudo que entrou e saiu. |
-| **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha A4** (tipo Pimaco). Dá para pular etiquetas já usadas da folha. |
+| **Etiquetas** | Térmica (40×25, 50×30, 60×40, rolos de 2 e 3 colunas, tag vertical) ou **folha de etiquetas adesivas** A4/Carta (tipo Pimaco) em impressora comum — dá para colar no tag da gráfica. Dá para pular etiquetas já usadas da folha. |
 | **Vendas** | Histórico, reimpressão do comprovante, cancelamento (devolve as peças ao estoque), exportar planilha. |
 | **Clientes** | Cadastro, compras, tamanho que costuma levar, **fiado** (receber e lembrar no WhatsApp), **vale-troca** e aniversariantes do mês. |
 | **Relatórios** | Faturamento, **lucro estimado** (com custo das peças e taxas da maquininha), formas de pagamento, vendas por categoria e por **tamanho**, peças mais vendidas e **peças paradas**. |
