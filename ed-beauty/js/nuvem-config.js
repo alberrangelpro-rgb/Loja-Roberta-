@@ -16,4 +16,11 @@
    Esses valores não são senha: servem só para o site encontrar o projeto.
    Quem protege os dados são o login e as regras em firebase/firestore.rules.
    ===================================================================== */
-window.NUVEM_CONFIG = null;
+window.NUVEM_CONFIG = {
+  apiKey: "AIzaSyABSKznyIGlqFsGF6hT7XFhd1n4jRDBN5k",
+  authDomain: "ed-beauty.firebaseapp.com",
+  projectId: "ed-beauty",
+  storageBucket: "ed-beauty.firebasestorage.app",
+  messagingSenderId: "572543665539",
+  appId: "1:572543665539:web:adf9720675b2e15d6162b6",
+};
