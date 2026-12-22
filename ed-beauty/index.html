@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ED Beauty — Sistema da loja</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#6b2d8a" />
+  <link rel="icon" type="image/svg+xml" href="img/marca.svg" />
+  <link rel="stylesheet" href="css/sistema.css" />
+</head>
+<body>
+  <!-- Símbolo da marca (reaproveitado no topo, no comprovante e nas etiquetas) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="marca" viewBox="0 0 100 100">
+      <g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M66 88.5A40 40 0 1 1 90.5 50c0 9-5.5 15-11.5 14.5-5-.4-7-5-12.5-14.5" />
+        <path d="M45 47Q36.5 36.5 45 25.5Q53.5 36.5 45 47Z" />
+        <path d="M45 47Q36.5 57.5 45 68.5Q53.5 57.5 45 47Z" />
+        <path d="M45 47Q34.5 38.5 23.5 47Q34.5 55.5 45 47Z" />
+        <path d="M45 47Q55.5 38.5 66.5 47Q55.5 55.5 45 47Z" />
+      </g>
+    </symbol>
+  </svg>
+
+  <header class="topo">
+    <div class="topo__linha">
+      <a class="marca" href="#/painel" aria-label="ED Beauty — início">
+        <svg class="marca__simbolo"><use href="#marca" /></svg>
+        <span class="marca__texto"><b>ED BEAUTY</b><small>por Eduarda Dias</small></span>
+      </a>
+      <div class="topo__status" id="sidebarFoot"></div>
+      <a class="btn btn--brand topo__vender" href="#/vender" title="Abrir o caixa de vendas (F9)">Vender <kbd>F9</kbd></a>
+    </div>
+    <nav class="nav" id="nav"></nav>
+  </header>
+  <main class="main" id="main"><p class="muted">Carregando…</p></main>
+  <div id="print-root"></div>
+
+  <script src="js/util.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/barcode.js"></script>
+  <script src="js/loja.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/telas/painel.js"></script>
+  <script src="js/telas/vender.js"></script>
+  <script src="js/telas/caixa.js"></script>
+  <script src="js/telas/estoque.js"></script>
+  <script src="js/telas/etiquetas.js"></script>
+  <script src="js/telas/vendas.js"></script>
+  <script src="js/telas/clientes.js"></script>
+  <script src="js/telas/despesas.js"></script>
+  <script src="js/telas/relatorios.js"></script>
+  <script src="js/telas/config.js"></script>
+</body>
+</html>
