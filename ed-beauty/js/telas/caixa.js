@@ -91,7 +91,7 @@
           <div id="dif"></div>
           <label class="field">Observações<textarea class="input" id="obs" rows="2"></textarea></label>
           <label class="check"><input type="checkbox" id="imp" checked> Imprimir relatório de fechamento</label>
-          <label class="check"><input type="checkbox" id="bkp" checked> Baixar backup dos dados</label>
+          <label class="check"><input type="checkbox" id="bkp" ${Nuvem.ligada() ? "" : "checked"}> Baixar backup dos dados</label>
         </div></div>`,
       foot: `<button class="btn" data-close>Cancelar</button><button class="btn btn--primary" id="ok">${U.icon("lock")} Fechar caixa</button>`,
       onOpen: (m, close) => {

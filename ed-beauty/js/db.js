@@ -1,7 +1,8 @@
 /* =====================================================================
    Banco de dados local (IndexedDB) com cópia em memória.
-   Os dados ficam salvos NO NAVEGADOR deste computador. Faça backups
-   em Ajustes → Backup.
+   Sem a nuvem, os dados ficam só NO NAVEGADOR deste computador.
+   Com a nuvem ligada (js/nuvem.js), cada mudança também é enviada ao
+   Firestore e as mudanças dos outros aparelhos chegam por aplicarRemoto().
    ===================================================================== */
 (function () {
   const NOME = "edbeauty-sistema";
@@ -15,6 +16,8 @@
   let idb = null;
   let pendentes = 0;
   const ouvintes = new Set();
+  let sync = null; // envia as mudanças para a nuvem (definido por Nuvem)
+  const enviar = (lista) => { if (!sync) return; const l = lista.filter((o) => !local(o.c, o.id)); if (l.length) sync(l); };
 
   function abrir() {
     return new Promise((res, rej) => {
@@ -83,11 +86,14 @@
       if (!obj.id) obj.id = U.uid();
       mem[c].set(obj.id, obj);
       DB.changed(c);
-      return gravar([{ c, tipo: "put", v: clone(obj) }]);
+      const v = clone(obj);
+      enviar([{ c, id: obj.id, obj: v }]);
+      return gravar([{ c, tipo: "put", v }]);
     },
     del(c, id) {
       mem[c].delete(id);
       DB.changed(c);
+      enviar([{ c, id, obj: null }]);
       return gravar([{ c, tipo: "del", v: id }]);
     },
     /** Lote atômico: [{c, put: obj}] ou [{c, del: id}] */
@@ -100,8 +106,35 @@
         cols.add(it.c);
       }
       cols.forEach((c) => DB.changed(c));
+      enviar(ops.map((o) => ({ c: o.c, id: o.tipo === "put" ? o.v.id : o.v, obj: o.tipo === "put" ? o.v : null })));
       return gravar(ops);
     },
+
+    // ---- Nuvem ----
+    /** Liga o envio de mudanças para a nuvem: fn([{c, id, obj|null}]) */
+    conectar(fn) { sync = fn; },
+    local,
+    /** Mudanças que chegaram de outro aparelho: atualiza memória e disco sem mandar de volta. lista: [{c, id, obj|null}] */
+    aplicarRemoto(lista) {
+      const ops = [];
+      const cols = new Set();
+      for (const it of lista) {
+        if (!mem[it.c] || local(it.c, it.id)) continue;
+        if (it.obj) { mem[it.c].set(it.id, it.obj); ops.push({ c: it.c, tipo: "put", v: clone(it.obj) }); }
+        else { if (!mem[it.c].has(it.id)) continue; mem[it.c].delete(it.id); ops.push({ c: it.c, tipo: "del", v: it.id }); }
+        cols.add(it.c);
+      }
+      cols.forEach((c) => DB.changed(c));
+      return gravar(ops);
+    },
+    /** Apaga os dados deste aparelho (menos os "local:") sem mandar nada para a nuvem */
+    limparLocal() {
+      const ops = [];
+      for (const c of COLECOES) for (const id of [...mem[c].keys()]) if (!local(c, id)) { mem[c].delete(id); ops.push({ c, tipo: "del", v: id }); }
+      COLECOES.forEach((c) => DB.changed(c));
+      return gravar(ops);
+    },
+    temDados() { return COLECOES.some((c) => c !== "config" && c !== "log" && mem[c].size > 0); },
     // ---- Configurações (chave/valor na coleção config) ----
     cfg(chave, padrao) {
       const r = mem.config.get(chave);
@@ -109,8 +142,9 @@
     },
     setCfg(chave, v) { return DB.put("config", { id: chave, v }); },
     /** Próximo número de uma sequência (venda, código de barras...) */
-    seq(nome, inicio = 1) {
-      const atual = DB.cfg("seq:" + nome, inicio - 1);
+    seq(nome, inicio = 1, maiorUsado = 0) {
+      // maiorUsado: o maior número que já existe nos dados (evita repetir quando outro aparelho também está numerando)
+      const atual = Math.max(DB.cfg("seq:" + nome, inicio - 1), maiorUsado);
       const prox = atual + 1;
       DB.setCfg("seq:" + nome, prox);
       return prox;

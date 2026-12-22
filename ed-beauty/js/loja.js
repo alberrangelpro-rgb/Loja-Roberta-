@@ -113,10 +113,11 @@
     const usados = new Set();
     DB.all("produtos").forEach((p) => (p.variantes || []).forEach((v) => usados.add(String(v.codigo))));
     let cod;
-    do { cod = "2" + String(DB.seq("codigo")).padStart(7, "0"); } while (usados.has(cod));
+    const maior = Math.max(0, ...[...usados].filter((c) => /^2\d{7}$/.test(c)).map((c) => +c.slice(1)));
+    do { cod = "2" + String(DB.seq("codigo", 1, maior)).padStart(7, "0"); } while (usados.has(cod));
     return cod;
   };
-  L.novaRef = () => "ED" + String(DB.seq("ref")).padStart(4, "0");
+  L.novaRef = () => "ED" + String(DB.seq("ref", 1, Math.max(0, ...DB.all("produtos").map((p) => (/^ED(\d+)$/.exec(p.ref || "") || [])[1] | 0)))).padStart(4, "0");
 
   L.buscarProdutos = (q, { inativos = false } = {}) => L.produtos({ inativos }).filter((p) =>
     U.match(q, p.nome, p.marca, p.ref, p.categoria, (p.variantes || []).map((v) => `${v.cor} ${v.tamanho} ${v.codigo} ${v.codigoFornecedor || ""}`).join(" ")));
@@ -186,6 +187,7 @@
   L.opsMovimento = (itens, { data = U.now() } = {}) => {
     const alterados = new Map();
     const ops = [];
+    let ord = 0;
     for (const it of itens) {
       if (!it.qtd) continue;
       const achado = L.variante(it.varianteId);
@@ -197,7 +199,7 @@
       const consumidos = L.mexerLotes(v, it);
       alterados.set(p.id, p);
       ops.push({ c: "movimentos", put: {
-        id: U.uid(), data, produtoId: p.id, varianteId: v.id, nome: L.nomeCompleto(p), variante: L.descVar(v),
+        id: U.uid(), data, ord: ord++, produtoId: p.id, varianteId: v.id, nome: L.nomeCompleto(p), variante: L.descVar(v),
         tipo: it.tipo, qtd: it.qtd, saldo: v.estoque, obs: it.obs || "", vendaId: it.vendaId || null, custo: it.custo || null,
         validade: it.validade || (consumidos[0] && consumidos[0].validade) || null, lote: it.lote || (consumidos[0] && consumidos[0].lote) || "",
       } });
@@ -247,6 +249,32 @@
     return out.sort((a, b) => a.validade.localeCompare(b.validade));
   };
 
+  /**
+   * Refaz o estoque e os lotes de cada variação a partir do histórico de movimentações (o "livro" do estoque).
+   * Usado pela nuvem: se dois aparelhos venderem o mesmo produto ao mesmo tempo, o estoque se corrige sozinho.
+   * Retorna os produtos que precisaram de correção (já corrigidos na memória, falta gravar).
+   */
+  L.recalcularEstoque = (varianteIds) => {
+    const alvo = new Set(varianteIds);
+    const porVar = new Map();
+    for (const m of DB.all("movimentos")) if (alvo.has(m.varianteId)) (porVar.get(m.varianteId) || porVar.set(m.varianteId, []).get(m.varianteId)).push(m);
+    const corrigidos = new Map();
+    for (const [vid, movs] of porVar) {
+      const achado = L.variante(vid);
+      if (!achado) continue;
+      movs.sort((a, b) => a.data.localeCompare(b.data) || (a.ord | 0) - (b.ord | 0) || a.id.localeCompare(b.id));
+      const x = { estoque: 0, lotes: [] };
+      for (const m of movs) { x.estoque += m.qtd; L.mexerLotes(x, { qtd: m.qtd, validade: m.qtd > 0 ? m.validade : null, lote: m.lote }); }
+      const v = achado.v;
+      const lotesIguais = JSON.stringify(x.lotes) === JSON.stringify((v.lotes || []).filter((l) => l.qtd > 0).sort((a, b) => a.validade.localeCompare(b.validade)));
+      if (x.estoque !== (v.estoque || 0) || !lotesIguais) {
+        v.estoque = x.estoque; v.lotes = x.lotes;
+        corrigidos.set(achado.p.id, achado.p);
+      }
+    }
+    return [...corrigidos.values()];
+  };
+
   L.movimentar = async (itens, opts) => {
     await DB.batch(L.opsMovimento(itens, opts));
     // ajustes e saídas manuais ficam no registro de atividades
@@ -279,7 +307,7 @@
   L.caixas = () => DB.all("caixas").sort((a, b) => b.abertura.localeCompare(a.abertura));
   L.abrirCaixa = async (fundo, obs = "") => {
     if (L.caixaAberto()) throw new Error("Já existe um caixa aberto.");
-    const cx = { id: U.uid(), numero: DB.seq("caixa"), abertura: U.now(), fundo: U.round2(fundo), fechamento: null, movimentos: [], obs };
+    const cx = { id: U.uid(), numero: DB.seq("caixa", 1, Math.max(0, ...DB.all("caixas").map((c) => c.numero | 0))), abertura: U.now(), fundo: U.round2(fundo), fechamento: null, movimentos: [], obs };
     await DB.put("caixas", cx);
     L.log("caixa_aberto", `Caixa nº ${cx.numero} aberto com ${U.money(cx.fundo)} de troco`);
     return cx;
@@ -372,7 +400,7 @@
       if (usado > L.creditoVale(dados.clienteId) + 0.004) throw new Error("O vale-troca da cliente não cobre esse valor.");
     }
     const venda = {
-      id: U.uid(), numero: DB.seq("venda"), data, caixaId: cx.id, clienteId: dados.clienteId || null,
+      id: U.uid(), numero: DB.seq("venda", 1, Math.max(0, ...DB.all("vendas").map((v) => v.numero | 0))), data, caixaId: cx.id, clienteId: dados.clienteId || null,
       itens, subtotal, desconto, total, pagamentos: dados.pagamentos.map((p) => ({ ...p, valor: U.round2(p.valor) })),
       troco, status: "concluida", obs: dados.obs || "",
     };
@@ -550,7 +578,8 @@
         if (++m > 12) { m = 1; y++; }
         const venc = `${y}-${U.pad(m)}-${U.pad(Math.min(dia, new Date(y, m, 0).getDate()))}`;
         if (venc > limite) break;
-        const nova = { id: U.uid(), serieId: ult.serieId, descricao: ult.descricao, categoria: ult.categoria, valor: ult.valor, vencimento: venc,
+        // id fixo por série e mês: dois aparelhos gerando a mesma conta não criam duplicada
+        const nova = { id: `${ult.serieId}-${y}${U.pad(m)}`, serieId: ult.serieId, descricao: ult.descricao, categoria: ult.categoria, valor: ult.valor, vencimento: venc,
           pagoEm: null, forma: ult.forma || "pix", recorrente: true, dia, obs: ult.obs || "", criadoEm: U.now() };
         if (existe.has(mesDe(nova))) continue;
         existe.add(mesDe(nova));
