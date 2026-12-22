@@ -29,7 +29,8 @@
     U.$("#sidebarFoot").innerHTML = `
       <a class="pill ${cx ? (Loja.caixaEsquecido() ? "pill--warn" : "pill--ok") : ""}" href="#/caixa"><span class="dot ${cx ? "dot--ok" : "dot--off"}"></span>${cx ? (Loja.caixaEsquecido() ? `Caixa aberto desde ${U.fmtDate(cx.abertura)}` : `Caixa aberto · ${U.fmtTime(cx.abertura)}`) : "Caixa fechado"}</a>
       ${contas ? `<a class="pill pill--bad" href="#/despesas">${U.icon("wallet")} ${contas} conta${contas > 1 ? "s" : ""} vencendo hoje/atrasada${contas > 1 ? "s" : ""}</a>` : ""}
-      <a class="pill ${dias > 7 ? "pill--warn" : ""}" href="#/config">${dias === Infinity ? "Nenhum backup ainda" : dias === 0 ? "Backup feito hoje" : `Backup há ${dias} dia${dias > 1 ? "s" : ""}`}</a>
+      ${Nuvem.ligada() ? "" : `<a class="pill ${dias > 7 ? "pill--warn" : ""}" href="#/config">${dias === Infinity ? "Nenhum backup ainda" : dias === 0 ? "Backup feito hoje" : `Backup há ${dias} dia${dias > 1 ? "s" : ""}`}</a>`}
+      <span id="estadoNuvem">${Nuvem.pill()}</span>
       <span id="estadoPasta"></span>`;
     // backup automático na pasta: avisa quando o navegador pede permissão de novo (acontece ao reabrir)
     Loja.permissaoPasta().then((p) => {
@@ -71,6 +72,24 @@
     rodape();
   }
   App.rerender = render;
+
+  /**
+   * Chegaram mudanças de outro aparelho: redesenha a tela atual sem atrapalhar quem está digitando.
+   * Espera se houver janela aberta, campo em uso ou se a tela é de trabalho contínuo (venda, etiquetas, ajustes).
+   */
+  let atualizarDepois = false;
+  const tentarAtualizar = () => {
+    if (!atualizarDepois) return;
+    const nome = (location.hash.replace(/^#\/?/, "") || "painel").split("/")[0];
+    const ativo = document.activeElement;
+    if (U.topModal() || ["vender", "etiquetas", "config"].includes(nome) || (ativo && /INPUT|SELECT|TEXTAREA/.test(ativo.tagName))) return;
+    atualizarDepois = false;
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  };
+  App.atualizarSuave = U.debounce(() => { atualizarDepois = true; tentarAtualizar(); }, 700);
+  setInterval(tentarAtualizar, 3000);
 
   /**
    * Pede a senha de gerente antes de uma ação sensível (se houver senha cadastrada).
@@ -140,6 +159,11 @@
       U.$("#main").innerHTML = `<div class="alert alert--bad">Não foi possível abrir o banco de dados do navegador: ${U.esc(e.message)}.<br>
         Use o Google Chrome ou o Microsoft Edge atualizados e não use janela anônima.</div>`;
       return;
+    }
+    // Nuvem ligada: login e sincronização antes de abrir as telas
+    if (Nuvem.configurada()) {
+      try { if (!(await Nuvem.entrar())) return; }
+      catch (e) { console.error(e); U.$("#main").innerHTML = `<div class="alert alert--bad">Erro ao ligar a nuvem: ${U.esc(e.message)}</div>`; return; }
     }
     try { await Loja.gerarRecorrentes(); } catch (e) { console.warn("contas fixas:", e); }
     DB.onChange(U.debounce(rodape, 100));

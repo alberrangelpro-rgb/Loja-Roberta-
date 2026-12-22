@@ -459,3 +459,19 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .grid-desp { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 18px; align-items: start; }
 .grid-painel { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
 @media (max-width: 900px) { .grid-desp, .grid-painel, .grid-3 { grid-template-columns: 1fr; } .mes-nav b { min-width: 0; } }
+
+/* ---------- Nuvem: login e ajustes ---------- */
+.sem-login #nav, .sem-login #sidebarFoot, .sem-login .topo__linha > .btn { display: none !important; }
+.login { min-height: calc(100vh - 140px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 0; }
+.login__marca { display: flex; align-items: center; gap: 14px; color: var(--mauve-700); }
+.login__marca svg { width: 64px; height: 64px; }
+.login__marca b { display: block; font-family: var(--serif); font-weight: 300; letter-spacing: .22em; font-size: 26px; }
+.login__marca span { font-family: var(--serif); text-transform: uppercase; letter-spacing: .2em; font-size: 11px; color: var(--mauve); }
+.login__card { width: min(420px, 100%); }
+.login__card h1 { margin: 0; font-family: var(--serif); font-weight: 400; letter-spacing: .1em; text-transform: uppercase; font-size: 22px; color: var(--plum-900); }
+.login__rodape { max-width: 420px; text-align: center; margin: 0; font-size: 13px; }
+.card--nuvem { border-color: var(--mauve-300); background: linear-gradient(135deg, #fff 0, #fbf1ff 100%); }
+.card--nuvem h2 svg, .pill svg { width: 15px; height: 15px; vertical-align: -2px; }
+.nv-lista { list-style: none; margin: 6px 0 10px; padding: 0; }
+.nv-lista li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.nv-lista li span:first-child { flex: 1; overflow-wrap: anywhere; }

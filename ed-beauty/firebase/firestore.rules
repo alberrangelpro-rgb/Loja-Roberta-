@@ -1,0 +1,48 @@
+rules_version = '2';
+// Regras de segurança da ED Beauty no Firestore.
+// Copie TUDO isto em: Console do Firebase → Firestore Database → Regras → Publicar.
+//
+// - lojas/{loja}: guarda a dona e a lista de e-mails com acesso.
+// - A primeira pessoa a entrar cria a loja e vira a dona.
+// - Só e-mails da lista leem e gravam os dados da loja.
+// - Só a dona muda a lista de e-mails.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function emailAtual() {
+      return request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower() : "";
+    }
+    function membro(loja) {
+      return request.auth != null
+        && emailAtual() in get(/databases/$(database)/documents/lojas/$(loja)).data.emails;
+    }
+
+    match /lojas/{loja} {
+      // resource == null: a loja ainda não existe (primeiro acesso, para poder criá-la)
+      allow read: if request.auth != null
+        && (resource == null || emailAtual() in resource.data.emails);
+      allow create: if request.auth != null
+        && request.resource.data.dono == request.auth.uid
+        && request.resource.data.emails == [emailAtual()];
+      allow update: if request.auth != null
+        && resource.data.dono == request.auth.uid
+        && request.resource.data.dono == resource.data.dono
+        && emailAtual() in request.resource.data.emails;
+      allow delete: if false;
+
+      match /{colecao}/{id} {
+        allow read: if membro(loja);
+        allow write: if membro(loja)
+          && request.resource.data.keys().hasOnly(["j", "t", "por"])
+          && request.resource.data.t == request.time
+          && request.resource.data.por == request.auth.uid;
+      }
+    }
+
+    // Qualquer outro caminho: bloqueado
+    match /{caminho=**} {
+      allow read, write: if false;
+    }
+  }
+}

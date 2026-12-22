@@ -6,8 +6,10 @@ Funciona **offline**, direto no Google Chrome ou Microsoft Edge, sem instalar na
 
 ## Como abrir
 
-Abra o arquivo **`sistema-ed-beauty.html`** no Chrome ou Edge (duplo clique). É um arquivo só, com tudo dentro.
-Os dados ficam guardados no navegador daquele computador — por isso faça **backup** (Ajustes → Backup).
+Pelo link do site, ou abrindo o arquivo **`sistema-ed-beauty.html`** no Chrome ou Edge (duplo clique). É um arquivo só, com tudo dentro.
+
+- **Sem a nuvem:** os dados ficam no navegador daquele computador. Faça **backup** (Ajustes → Backup).
+- **Com a nuvem (Firebase, gratuito):** login com e-mail e senha e os mesmos dados em qualquer aparelho, inclusive sem internet. Veja o passo a passo em **[NUVEM.md](NUVEM.md)**.
 
 > É um sistema separado do sistema da mova.: banco de dados, carrinho, fila de etiquetas e backups próprios.
 > Os dois podem ficar abertos no mesmo computador sem misturar nada.
@@ -52,6 +54,10 @@ ed-beauty/
   index.html            estrutura (topo com marca + menu em pílulas)
   css/sistema.css       visual (paleta lilás/roxo, fontes Josefin Sans + Nunito embutidas)
   js/                   util, db (IndexedDB "edbeauty-sistema"), loja (regras), app (navegação)
+  js/nuvem.js           login e sincronização com o Firebase (veja NUVEM.md)
+  js/nuvem-config.js    configuração do projeto Firebase (null = sem nuvem)
+  js/vendor/firebase.js Firebase JS SDK empacotado (ferramentas/firebase-entrada.mjs)
+  firebase/             regras de segurança do Firestore e configuração do emulador
   js/telas/             painel, vender, caixa, estoque, etiquetas, vendas, clientes, despesas, relatorios, config
   img/marca.svg         símbolo da marca (ícone da aba)
   ferramentas/gerar-arquivo-unico.cjs
