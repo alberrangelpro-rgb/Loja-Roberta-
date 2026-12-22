@@ -26,7 +26,8 @@
     const dias = Loja.diasSemBackup();
     U.$("#sidebarFoot").innerHTML = `
       <div>${cx ? `<span class="dot dot--ok"></span>Caixa <b>aberto</b> desde ${Loja.caixaEsquecido() ? `<b style="color:#f3c7d6">${U.fmtDateTime(cx.abertura)}</b>` : U.fmtTime(cx.abertura)}` : `<span class="dot dot--off"></span>Caixa fechado`}</div>
-      <div style="margin-top:6px">${dias === Infinity ? "Nenhum backup feito ainda" : dias === 0 ? "Backup feito hoje" : `Último backup há ${dias} dia${dias > 1 ? "s" : ""}`}</div>
+      <div style="margin-top:6px" id="estadoNuvem">${Nuvem.pill()}</div>
+      ${Nuvem.ligada() ? "" : `<div style="margin-top:6px">${dias === Infinity ? "Nenhum backup feito ainda" : dias === 0 ? "Backup feito hoje" : `Último backup há ${dias} dia${dias > 1 ? "s" : ""}`}</div>`}
       <div id="estadoPasta"></div>`;
     // backup automático na pasta: avisa quando o navegador pede permissão de novo (acontece ao reabrir)
     Loja.permissaoPasta().then((p) => {
@@ -68,6 +69,24 @@
     rodape();
   }
   App.rerender = render;
+
+  /**
+   * Chegaram mudanças de outro aparelho: redesenha a tela atual sem atrapalhar quem está digitando.
+   * Espera se houver janela aberta, campo em uso ou se a tela é de trabalho contínuo (venda, etiquetas, configurações).
+   */
+  let atualizarDepois = false;
+  const tentarAtualizar = () => {
+    if (!atualizarDepois) return;
+    const nome = (location.hash.replace(/^#\/?/, "") || "painel").split("/")[0];
+    const ativo = document.activeElement;
+    if (U.topModal() || ["vender", "etiquetas", "config"].includes(nome) || (ativo && /INPUT|SELECT|TEXTAREA/.test(ativo.tagName))) return;
+    atualizarDepois = false;
+    const y = window.scrollY;
+    render();
+    window.scrollTo(0, y);
+  };
+  App.atualizarSuave = U.debounce(() => { atualizarDepois = true; tentarAtualizar(); }, 700);
+  setInterval(tentarAtualizar, 3000);
 
   /**
    * Pede a senha de gerente antes de uma ação sensível (se houver senha cadastrada).
@@ -127,6 +146,11 @@
       U.$("#main").innerHTML = `<div class="alert alert--bad">Não foi possível abrir o banco de dados do navegador: ${U.esc(e.message)}.<br>
         Use o Google Chrome ou o Microsoft Edge atualizados e não use janela anônima.</div>`;
       return;
+    }
+    // Nuvem ligada: login e sincronização antes de abrir as telas
+    if (Nuvem.configurada()) {
+      try { if (!(await Nuvem.entrar())) return; }
+      catch (e) { console.error(e); U.$("#main").innerHTML = `<div class="alert alert--bad">Erro ao ligar a nuvem: ${U.esc(e.message)}</div>`; return; }
     }
     DB.onChange(U.debounce(rodape, 100));
     DB.onChange(agendarBackup);

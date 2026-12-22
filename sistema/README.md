@@ -21,6 +21,12 @@ Ou, com a pasta inteira:
 > dentro do navegador. Se abrir por outro navegador (ou pelo site publicado em vez do arquivo), ele aparece vazio.
 > Não use janela anônima.
 
+## Nuvem: usar em qualquer aparelho
+
+Com a nuvem (Firebase, gratuito) ligada, o sistema pede **e-mail e senha** e mostra os mesmos dados no computador,
+no celular e no tablet, funcionando também sem internet. Passo a passo em **[NUVEM.md](NUVEM.md)**.
+Com a nuvem ligada, o aviso abaixo de "sempre abrir no mesmo computador" deixa de valer.
+
 ## Primeiro dia
 
 1. **Configurações** → confira nome, telefone e Instagram da loja (saem no comprovante e nas etiquetas).

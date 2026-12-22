@@ -31,6 +31,89 @@
     App.ir("estoque");
   }
 
+  // ---------------- Nuvem ----------------
+  function cartaoNuvem() {
+    const cfg = Nuvem.config();
+    if (!Nuvem.ligada()) {
+      return `<div class="card card--nuvem"><div class="card__head"><h2>${U.icon("cloud")} Nuvem: usar em qualquer aparelho</h2></div><div class="card__body stack">
+        <p style="margin:0" class="small">Hoje os dados ficam só neste navegador. Ligando a nuvem (Firebase, do Google — gratuito para o tamanho da loja), vocês entram com <b>e-mail e senha</b> no computador, celular ou tablet e veem tudo igual e atualizado. Continua funcionando sem internet.</p>
+        <p style="margin:0" class="small">Siga o guia <b>NUVEM.md</b> (na pasta do sistema) para criar o projeto no Firebase. No fim, cole aqui a configuração que o Firebase mostra (o trecho <code>const firebaseConfig = {…}</code>):</p>
+        <textarea class="input" id="nvCfg" rows="5" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};"></textarea>
+        <div><button class="btn btn--brand" id="nvLigar">${U.icon("cloud")} Ligar a nuvem neste aparelho</button></div>
+        <p class="muted small" style="margin:0">Os dados que já estão neste computador vão junto para a nuvem no primeiro acesso.</p>
+      </div></div>`;
+    }
+    const u = Nuvem.usuario;
+    const e = Nuvem.estado();
+    return `<div class="card card--nuvem"><div class="card__head"><h2>${U.icon("cloud")} Nuvem</h2><span class="spacer"></span><span class="badge ${e.cls.replace("pill", "badge")}">${U.esc(e.txt)}</span></div><div class="card__body stack">
+      <div class="small">Conectada como <b>${U.esc(u.email)}</b> · projeto <span class="mono">${U.esc(cfg.projectId)}</span></div>
+      <div id="nvPessoas" class="small muted">Carregando pessoas com acesso…</div>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn btn--sm" id="nvSenha">Trocar minha senha</button>
+        <button class="btn btn--sm" id="nvSair">Sair desta conta</button>
+        ${cfg.origem === "aparelho" ? `<button class="btn btn--sm btn--ghost" id="nvDesligar">Desligar a nuvem neste aparelho</button>` : ""}
+      </div>
+    </div></div>`;
+  }
+
+  function ligarNuvem(el) {
+    const bl = U.$("#nvLigar", el);
+    if (bl) bl.addEventListener("click", async () => {
+      let c;
+      try { c = Nuvem.lerTrechoConfig(U.$("#nvCfg", el).value); }
+      catch (err) { U.toast(err.message, "bad"); return; }
+      if (!(await App.autorizar("ligar a nuvem"))) return;
+      if (!(await U.confirm(`Ligar a nuvem com o projeto <b>${U.esc(c.projectId)}</b>?<br><br>O sistema vai recarregar e pedir para entrar com e-mail e senha.`, { ok: "Ligar" }))) return;
+      Nuvem.salvarConfigAparelho(c);
+      location.reload();
+    });
+    if (!Nuvem.ligada()) return;
+    const pessoas = async () => {
+      const box = U.$("#nvPessoas", el);
+      if (!box) return;
+      let info;
+      try { info = await Nuvem.lerLoja(); } catch (err) { box.textContent = "Sem conexão para ver as pessoas com acesso: " + Nuvem.traduzErro(err); return; }
+      if (!info) { box.textContent = ""; return; }
+      const dona = Nuvem.souDona(info);
+      box.classList.remove("muted");
+      box.innerHTML = `<b style="font-weight:600">Pessoas com acesso</b>
+        <ul class="nv-lista">${(info.emails || []).map((m) => `<li><span>${U.esc(m)}</span>${m === Nuvem.usuario.email.toLowerCase() ? ` <span class="badge">você</span>` : dona ? ` <button class="btn btn--ghost btn--sm" data-tirar="${U.esc(m)}">tirar acesso</button>` : ""}</li>`).join("")}</ul>
+        ${dona ? `<div class="row"><input class="input" id="nvEmail" type="email" placeholder="e-mail da funcionária" style="flex:1;min-width:180px"><button class="btn btn--sm btn--brand" id="nvIncluir">Dar acesso</button></div>
+          <div class="muted small">Depois de dar acesso, a pessoa abre o link do sistema, clica em <b>Criar conta</b> com esse mesmo e-mail e escolhe a senha dela.</div>`
+        : `<div class="muted small">Só a dona da loja pode dar ou tirar acesso.</div>`}`;
+      const inc = U.$("#nvIncluir", el);
+      if (inc) inc.addEventListener("click", async () => {
+        const m = U.$("#nvEmail", el).value.trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(m)) { U.toast("Digite um e-mail válido.", "bad"); return; }
+        try { await Nuvem.incluirEmail(m); Loja.log("nuvem_acesso", `Acesso dado para ${m}`); U.toast(`Acesso dado para ${m}.`, "ok"); pessoas(); }
+        catch (err) { U.toast("Não foi possível: " + Nuvem.traduzErro(err), "bad"); }
+      });
+      U.on(box, "click", "[data-tirar]", async (ev, b) => {
+        const m = b.dataset.tirar;
+        if (!(await U.confirm(`Tirar o acesso de <b>${U.esc(m)}</b>? A pessoa não vai mais conseguir ver nem mexer nos dados da loja.`, { ok: "Tirar acesso", danger: true }))) return;
+        try { await Nuvem.tirarEmail(m); Loja.log("nuvem_acesso", `Acesso retirado de ${m}`); U.toast("Acesso retirado.", "ok"); pessoas(); }
+        catch (err) { U.toast("Não foi possível: " + Nuvem.traduzErro(err), "bad"); }
+      });
+    };
+    pessoas();
+    U.$("#nvSenha", el).addEventListener("click", async () => {
+      try { await Nuvem.trocarSenha(); U.toast(`Enviamos um e-mail para ${Nuvem.usuario.email} com o link para criar uma nova senha.`, "ok"); }
+      catch (err) { U.toast("Não foi possível: " + Nuvem.traduzErro(err), "bad"); }
+    });
+    U.$("#nvSair", el).addEventListener("click", async () => {
+      if (Nuvem.pendentes()) { U.toast("Ainda há mudanças esperando internet para subir. Conecte-se e espere o selo \"Nuvem em dia\" antes de sair.", "bad"); return; }
+      if (!(await U.confirm("Sair desta conta neste aparelho? Os dados continuam guardados na nuvem; para ver de novo, é só entrar.", { ok: "Sair" }))) return;
+      await Nuvem.sair();
+    });
+    const bd = U.$("#nvDesligar", el);
+    if (bd) bd.addEventListener("click", async () => {
+      if (Nuvem.pendentes()) { U.toast("Ainda há mudanças esperando internet para subir. Espere o selo \"Nuvem em dia\".", "bad"); return; }
+      if (!(await U.confirm("Desligar a nuvem neste aparelho? Ele sai da conta e volta a funcionar sozinho, sem os dados da nuvem. Os dados continuam guardados na nuvem.", { ok: "Desligar", danger: true }))) return;
+      Nuvem.esquecerConfigAparelho();
+      await Nuvem.sair();
+    });
+  }
+
   async function definirSenha() {
     if (Loja.temSenha()) {
       const atual = await U.prompt("Senha atual", { title: "Alterar senha de gerente", type: "password", ok: "Continuar" });
@@ -91,6 +174,7 @@
       el.innerHTML = `${App.head("Configurações")}
         <div class="grid grid-2" style="align-items:start">
           <div class="stack">
+            ${cartaoNuvem()}
             <div class="card"><div class="card__head"><h2>Dados da loja</h2><span class="spacer"></span><span class="muted small">saem no comprovante e nas etiquetas</span></div>
               <div class="card__body"><div class="form-grid">
                 <label class="field">Nome da loja<input class="input" data-l="nome" value="${U.esc(lj.nome)}"></label>
@@ -148,7 +232,8 @@
 
             <div class="card"><div class="card__head"><h2>Backup dos dados</h2></div><div class="card__body stack">
               <div class="alert ${dias >= 7 ? "alert--warn" : "alert--ok"}">${dias === Infinity ? "Nenhum backup feito ainda." : dias === 0 ? "Último backup: hoje." : `Último backup: há ${dias} dia(s).`}</div>
-              <p style="margin:0" class="small">Tudo fica salvo <b>neste navegador, neste computador</b>. Se o computador quebrar ou o histórico do navegador for apagado, os dados se perdem. Baixe um backup toda semana (o fechamento de caixa já oferece) e guarde no Google Drive, e-mail ou WhatsApp.</p>
+              ${Nuvem.ligada() ? `<p style="margin:0" class="small">Com a nuvem ligada, os dados já ficam guardados no Google. O backup em arquivo é uma <b>cópia extra</b>, para guardar de tempos em tempos.</p>`
+                : `<p style="margin:0" class="small">Tudo fica salvo <b>neste navegador, neste computador</b>. Se o computador quebrar ou o histórico do navegador for apagado, os dados se perdem. Baixe um backup toda semana (o fechamento de caixa já oferece) e guarde no Google Drive, e-mail ou WhatsApp.</p>`}
               ${Loja.podePasta() ? `<div class="card" style="box-shadow:none"><div class="card__body stack" style="gap:8px">
                 <b style="font-weight:500">Backup automático numa pasta</b>
                 ${Loja.pastaBackup() ? `<div class="small">Salvando na pasta <b>${U.esc(Loja.pastaBackup().name)}</b> alguns segundos depois de cada venda, entrada ou cadastro (um arquivo por dia).</div>
@@ -159,7 +244,8 @@
               <div class="row"><button class="btn btn--primary" id="bk">${U.icon("down")} ${Loja.pastaBackup() ? "Fazer backup agora" : "Baixar backup"}</button>
                 <label class="btn">${U.icon("up")} Restaurar backup<input type="file" id="rest" accept=".json,application/json" hidden></label></div>
               <p class="muted small" style="margin:0" id="uso"></p>
-              <p class="small" style="margin:0">Para usar em <b>outro computador</b>: baixe o backup aqui e restaure lá.</p>
+              ${Nuvem.ligada() ? `<p class="small" style="margin:0"><b>Atenção:</b> com a nuvem ligada, restaurar um backup ou apagar os dados vale para <b>todos os aparelhos</b>.</p>`
+                : `<p class="small" style="margin:0">Para usar em <b>outro computador</b>: baixe o backup aqui e restaure lá — ou ligue a nuvem.</p>`}
               <details><summary class="small muted" style="cursor:pointer">Zona de perigo</summary>
                 <div class="mt"><button class="btn btn--danger" id="zerar">${U.icon("trash")} Apagar todos os dados</button></div></details>
             </div></div>
@@ -219,7 +305,7 @@
           const n = json.dados;
           if (!(await U.confirm(`Restaurar o backup de <b>${U.fmtDateTime(json.exportadoEm)}</b>?<br><br>
             Ele tem ${(n.produtos || []).length} peças, ${(n.vendas || []).length} vendas e ${(n.clientes || []).length} clientes.<br>
-            <b>Os dados atuais deste computador serão substituídos.</b>`, { ok: "Restaurar", danger: true }))) return;
+            <b>Os dados atuais ${Nuvem.ligada() ? "de todos os aparelhos" : "deste computador"} serão substituídos.</b>`, { ok: "Restaurar", danger: true }))) return;
           await DB.importar(json);
           Loja.log("backup_restaurado", `Backup de ${U.fmtDateTime(json.exportadoEm)} restaurado`);
           U.toast("Backup restaurado!", "ok");
@@ -237,6 +323,7 @@
         U.toast("Todos os dados foram apagados.");
         App.ir("painel"); App.rerender();
       });
+      ligarNuvem(el);
       if (uso) uso.then((u) => { const x = U.$("#uso", el); if (x) x.textContent = `Espaço usado no navegador: ${(u.usage / 1048576).toFixed(1)} MB.`; });
     },
   };

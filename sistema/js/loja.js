@@ -105,10 +105,11 @@
     const usados = new Set();
     DB.all("produtos").forEach((p) => (p.variantes || []).forEach((v) => usados.add(String(v.codigo))));
     let cod;
-    do { cod = "2" + String(DB.seq("codigo")).padStart(7, "0"); } while (usados.has(cod));
+    const maior = Math.max(0, ...[...usados].filter((c) => /^2\d{7}$/.test(c)).map((c) => +c.slice(1)));
+    do { cod = "2" + String(DB.seq("codigo", 1, maior)).padStart(7, "0"); } while (usados.has(cod));
     return cod;
   };
-  L.novaRef = () => "MV" + String(DB.seq("ref")).padStart(4, "0");
+  L.novaRef = () => "MV" + String(DB.seq("ref", 1, Math.max(0, ...DB.all("produtos").map((p) => (/^MV(\d+)$/.exec(p.ref || "") || [])[1] | 0)))).padStart(4, "0");
 
   L.buscarProdutos = (q, { inativos = false } = {}) => L.produtos({ inativos }).filter((p) =>
     U.match(q, p.nome, p.ref, p.categoria, (p.variantes || []).map((v) => `${v.cor} ${v.codigo} ${v.codigoFornecedor || ""}`).join(" ")));
@@ -178,6 +179,7 @@
   L.opsMovimento = (itens, { data = U.now() } = {}) => {
     const alterados = new Map();
     const ops = [];
+    let ord = 0;
     for (const it of itens) {
       if (!it.qtd) continue;
       const achado = L.variante(it.varianteId);
@@ -188,13 +190,32 @@
       if (it.custo) v.custo = it.custo;
       alterados.set(p.id, p);
       ops.push({ c: "movimentos", put: {
-        id: U.uid(), data, produtoId: p.id, varianteId: v.id, nome: p.nome, variante: L.descVar(v),
+        id: U.uid(), data, ord: ord++, produtoId: p.id, varianteId: v.id, nome: p.nome, variante: L.descVar(v),
         tipo: it.tipo, qtd: it.qtd, saldo: v.estoque, obs: it.obs || "", vendaId: it.vendaId || null, custo: it.custo || null,
       } });
     }
     alterados.forEach((p) => { p.atualizadoEm = data; ops.unshift({ c: "produtos", put: p }); });
     return ops;
   };
+  /**
+   * Refaz o estoque de cada variação somando o histórico de movimentações (o "livro" do estoque).
+   * Usado pela nuvem: se dois aparelhos venderem a mesma peça ao mesmo tempo, o estoque se corrige sozinho.
+   * Retorna os produtos que precisaram de correção (já corrigidos na memória, falta gravar).
+   */
+  L.recalcularEstoque = (varianteIds) => {
+    const alvo = new Set(varianteIds);
+    const soma = new Map();
+    for (const m of DB.all("movimentos")) if (alvo.has(m.varianteId)) soma.set(m.varianteId, (soma.get(m.varianteId) || 0) + m.qtd);
+    const corrigidos = new Map();
+    for (const [vid, total] of soma) {
+      const achado = L.variante(vid);
+      if (!achado || (achado.v.estoque || 0) === total) continue;
+      achado.v.estoque = total;
+      corrigidos.set(achado.p.id, achado.p);
+    }
+    return [...corrigidos.values()];
+  };
+
   L.movimentar = async (itens, opts) => {
     await DB.batch(L.opsMovimento(itens, opts));
     // ajustes e saídas manuais ficam no registro de atividades
@@ -227,7 +248,7 @@
   L.caixas = () => DB.all("caixas").sort((a, b) => b.abertura.localeCompare(a.abertura));
   L.abrirCaixa = async (fundo, obs = "") => {
     if (L.caixaAberto()) throw new Error("Já existe um caixa aberto.");
-    const cx = { id: U.uid(), numero: DB.seq("caixa"), abertura: U.now(), fundo: U.round2(fundo), fechamento: null, movimentos: [], obs };
+    const cx = { id: U.uid(), numero: DB.seq("caixa", 1, Math.max(0, ...DB.all("caixas").map((c) => c.numero | 0))), abertura: U.now(), fundo: U.round2(fundo), fechamento: null, movimentos: [], obs };
     await DB.put("caixas", cx);
     L.log("caixa_aberto", `Caixa nº ${cx.numero} aberto com ${U.money(cx.fundo)} de troco`);
     return cx;
@@ -320,7 +341,7 @@
       if (usado > L.creditoVale(dados.clienteId) + 0.004) throw new Error("O vale-troca da cliente não cobre esse valor.");
     }
     const venda = {
-      id: U.uid(), numero: DB.seq("venda"), data, caixaId: cx.id, clienteId: dados.clienteId || null,
+      id: U.uid(), numero: DB.seq("venda", 1, Math.max(0, ...DB.all("vendas").map((v) => v.numero | 0))), data, caixaId: cx.id, clienteId: dados.clienteId || null,
       itens, subtotal, desconto, total, pagamentos: dados.pagamentos.map((p) => ({ ...p, valor: U.round2(p.valor) })),
       troco, status: "concluida", obs: dados.obs || "",
     };

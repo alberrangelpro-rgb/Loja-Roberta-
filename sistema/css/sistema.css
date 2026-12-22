@@ -359,7 +359,11 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 10px; }
   .brand { padding: 4px 10px; }
   .nav { display: flex; flex-wrap: wrap; gap: 2px; }
-  .nav .kbd, .sidebar__foot { display: none; }
+  .nav .kbd { display: none; }
+  .sidebar__foot { margin-top: 0; padding: 6px 10px 0; border-top: 0; width: 100%; }
+  .sidebar__foot > :not(#estadoNuvem) { display: none; }
+  .sidebar__foot > #estadoNuvem:empty { display: none; }
+  .grid[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
   .main { padding: 18px 14px 40px; }
   .pdv { grid-template-columns: 1fr; }
   .cart { position: static; max-height: none; }
@@ -411,3 +415,24 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .recibo__corte { padding-top: 0; }
 @media print { .recibo { break-inside: avoid; } }
 .relatorio-a4 { margin: 0 auto; }
+
+/* ---------- Nuvem: login e configurações ---------- */
+.sem-login .sidebar { display: none !important; }
+.sem-login .app { grid-template-columns: 1fr; }
+.sem-login .main { background: radial-gradient(ellipse at top, var(--mauve-100) 0, var(--paper) 60%); }
+.login { min-height: calc(100vh - 80px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 0; }
+.login__marca { text-align: center; }
+.login__marca .brand__word { color: var(--plum-900); font-size: 52px; }
+.login__marca .brand__word span { color: var(--mauve); }
+.login__marca .brand__sub { color: var(--mauve); }
+.login__card { width: min(420px, 100%); }
+.login__card h1 { margin: 0; font-family: var(--serif); font-weight: 600; font-size: 30px; color: var(--plum-900); }
+.login__rodape { max-width: 420px; text-align: center; margin: 0; font-size: 13px; }
+.card--nuvem { border-color: var(--mauve-300); }
+.card--nuvem h2 svg { width: 17px; height: 17px; vertical-align: -3px; }
+.nv-lista { list-style: none; margin: 6px 0 10px; padding: 0; }
+.nv-lista li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.nv-lista li span:first-child { flex: 1; overflow-wrap: anywhere; }
+.nv-estado { color: inherit; text-decoration: none; }
+.nv-estado:hover { color: #fff; }
+.dot--warn { background: #f2c14e; } .dot--bad { background: #ef6f7f; }

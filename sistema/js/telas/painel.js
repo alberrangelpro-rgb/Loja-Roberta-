@@ -53,7 +53,7 @@ App.views.painel = {
         </ol>
       </div></div>` : ""}
 
-      ${!vazio && diasBackup >= 7 ? `<div class="alert alert--warn mb">${U.icon("alert")}<div>
+      ${!vazio && diasBackup >= 7 && !Nuvem.ligada() ? `<div class="alert alert--warn mb">${U.icon("alert")}<div>
         ${diasBackup === Infinity ? "Você ainda não fez nenhum backup." : `Seu último backup foi há ${diasBackup} dias.`}
         Os dados ficam só neste computador — <button class="linkbtn" data-backup>baixe um backup agora</button> e guarde no Google Drive ou no WhatsApp.</div></div>` : ""}
 
